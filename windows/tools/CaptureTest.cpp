@@ -1,6 +1,8 @@
 // CaptureTest: opens the "Velvet" device like any camera app would, reads frames,
 // reports the frame rate and saves the last frame as a PNG.
 
+#include "../common/SharedFrame.h"
+
 #include <windows.h>
 #include <mfapi.h>
 #include <mfidl.h>
@@ -86,7 +88,7 @@ int wmain(int argc, wchar_t** argv)
         }
         using GetClassObject = HRESULT(STDAPICALLTYPE*)(REFCLSID, REFIID, LPVOID*);
         auto getClassObject = reinterpret_cast<GetClassObject>(GetProcAddress(module, "DllGetClassObject"));
-        const CLSID clsid = { 0x6c7e1e8b, 0x3b0f, 0x4c5a, { 0x9f, 0x1d, 0x2a, 0x6b, 0x8e, 0x4d, 0x9c, 0x31 } };
+        const CLSID clsid = vcam::CLSID_VelvetSource;
         ComPtr<IClassFactory> factory;
         Check(getClassObject(clsid, IID_PPV_ARGS(&factory)), "DllGetClassObject");
         Check(factory->CreateInstance(nullptr, IID_PPV_ARGS(&device)), "CreateInstance");

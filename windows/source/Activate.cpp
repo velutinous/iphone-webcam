@@ -7,7 +7,7 @@ using namespace Microsoft::WRL;
 
 // Activation object registered under the virtual camera CLSID. The Frame Server
 // sets attributes on it and calls ActivateObject to get the media source.
-class __declspec(uuid("6C7E1E8B-3B0F-4C5A-9F1D-2A6B8E4D9C31")) SourceActivate
+class __declspec(uuid("7767DB37-9F73-4744-8BFC-BC4424FC4176")) SourceActivate
     : public RuntimeClass<RuntimeClassFlags<ClassicCom>, ChainInterfaces<IMFActivate, IMFAttributes>>
 {
 public:
@@ -89,6 +89,15 @@ private:
 };
 
 CoCreatableClass(SourceActivate);
+
+// Windows asks for the ID in SharedFrame.h; the class has to answer to the same one.
+constexpr bool SameId(const GUID& a, const GUID& b)
+{
+    if (a.Data1 != b.Data1 || a.Data2 != b.Data2 || a.Data3 != b.Data3) return false;
+    for (int i = 0; i < 8; ++i) if (a.Data4[i] != b.Data4[i]) return false;
+    return true;
+}
+static_assert(SameId(__uuidof(SourceActivate), vcam::CLSID_VelvetSource), "SourceActivate has a different CLSID than SharedFrame.h");
 
 namespace
 {
