@@ -291,9 +291,9 @@ git tag v1.2.3 && git push origin v1.2.3
 
 ```
  iPhone app (Swift)                         Windows PC
-┌──────────────────────┐   Wi-Fi/TCP   ┌───────────────────────────────┐  shared   ┌────────────────────────────┐
-│ AVCapture 4K30       │──────────────▶│ Velvet.exe (WPF desktop) │  memory   │ VelvetSource.dll     │
-│ VideoToolbox H.264   │  H.264 Annex B │  └ VelvetEngine.dll      │─────────▶│ Media Foundation virtual   │──▶ Zoom, Teams,
+┌──────────────────────┐ Wi-Fi or USB  ┌───────────────────────────────┐  shared   ┌────────────────────────────┐
+│ AVCapture 4K30       │──────────────▶│ Velvet.exe (WPF desktop)      │  memory   │ VelvetSource.dll           │
+│ VideoToolbox H.264   │  H.264 Annex B │  └ VelvetEngine.dll           │─────────▶│ Media Foundation virtual   │──▶ Zoom, Teams,
 │ Bonjour + TCP :5005  │◀── 'K' (IDR) ──│    mDNS, GPU decode, vcam reg. │   NV12    │ camera (in Frame Server)   │    OBS, Camera…
 └──────────────────────┘               └───────────────────────────────┘           └────────────────────────────┘
 ```
