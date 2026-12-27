@@ -650,6 +650,13 @@ std::wstring Engine::Stream(SOCKET s)
 
     auto onFrame = [&](const DecodedFrame& frame) {
         ++frames;
+        if (width != frame.width || height != frame.height)
+        {
+            // Report the size at once, not with the next statistics, so the app shows the picture.
+            std::lock_guard lock(m_lock);
+            m_width = static_cast<int32_t>(frame.width);
+            m_height = static_cast<int32_t>(frame.height);
+        }
         width = frame.width;
         height = frame.height;
 

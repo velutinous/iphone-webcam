@@ -415,7 +415,7 @@ HRESULT VideoEffects::EnsureBadge()
     if (m_badgeFor == m_outH) return S_OK;
     m_badgeView.Reset();
     m_badgeFor = m_outH; // also when it fails: the picture matters more, don't retry every frame
-    BadgeImage image = RenderBadge(m_outH * 8 / 100);
+    BadgeImage image = RenderBadge(m_outH / 10);
     if (image.bgra.empty()) return E_FAIL;
 
     D3D11_TEXTURE2D_DESC desc{};

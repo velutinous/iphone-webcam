@@ -31,17 +31,19 @@ namespace
         const float textLeft = 98, rightPadding = 26;
         FontFamily family(L"Segoe UI Semibold"), plain(L"Segoe UI");
         if (!family.IsAvailable() || !plain.IsAvailable()) return image;
-        Font title(&family, 42, FontStyleRegular, UnitPixel), detail(&plain, 21, FontStyleRegular, UnitPixel);
+        Font title(&family, 34, FontStyleRegular, UnitPixel), detail(&plain, 17.5f, FontStyleRegular, UnitPixel);
         const wchar_t* titleText = L"Velvet";
         const wchar_t* detailText = L"Free iPhone webcam";
+        const wchar_t* authorText = L"Made by Luca";
 
         Bitmap probe(1, 1, PixelFormat32bppPARGB);
         Graphics measure(&probe);
-        RectF a, b;
+        RectF a, b, c;
         const StringFormat* format = StringFormat::GenericTypographic();
         measure.MeasureString(titleText, -1, &title, PointF(0, 0), format, &a);
         measure.MeasureString(detailText, -1, &detail, PointF(0, 0), format, &b);
-        const float width = textLeft + std::max(a.Width, b.Width) + rightPadding;
+        measure.MeasureString(authorText, -1, &detail, PointF(0, 0), format, &c);
+        const float width = textLeft + std::max({ a.Width, b.Width, c.Width }) + rightPadding;
 
         image.height = height;
         image.width = (static_cast<uint32_t>(std::ceil(width * scale)) + 1) & ~1u;
@@ -75,8 +77,9 @@ namespace
             g.Restore(state);
 
             SolidBrush white(Color(255, 255, 255, 255)), soft(Color(215, 255, 255, 255));
-            g.DrawString(titleText, -1, &title, PointF(textLeft, 5), format, &white);
-            g.DrawString(detailText, -1, &detail, PointF(textLeft + 1, 58), format, &soft);
+            g.DrawString(titleText, -1, &title, PointF(textLeft, 4), format, &white);
+            g.DrawString(detailText, -1, &detail, PointF(textLeft + 1, 46), format, &soft);
+            g.DrawString(authorText, -1, &detail, PointF(textLeft + 1, 68), format, &soft);
         }
 
         BitmapData data{};
