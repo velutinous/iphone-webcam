@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds an unsigned IPhoneWebcam.ipa for sideloading (Sideloadly / AltStore sign it with your Apple ID).
+# Builds an unsigned Velvet.ipa for sideloading (Sideloadly / AltStore sign it with your Apple ID).
 # Usage: ./build-ipa.sh [version] [build-number]      (requires Xcode; installs XcodeGen via Homebrew if needed)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -12,8 +12,8 @@ xcodegen generate
 
 rm -rf build
 xcodebuild \
-  -project IPhoneWebcam.xcodeproj \
-  -target IPhoneWebcam \
+  -project Velvet.xcodeproj \
+  -target Velvet \
   -configuration Release \
   -sdk iphoneos \
   SYMROOT="$PWD/build" \
@@ -25,6 +25,6 @@ xcodebuild \
   build
 
 mkdir -p build/ipa/Payload
-cp -R build/Release-iphoneos/IPhoneWebcam.app build/ipa/Payload/
-(cd build/ipa && zip -qry "../IPhoneWebcam-$VERSION-unsigned.ipa" Payload)
-echo "Built ios/build/IPhoneWebcam-$VERSION-unsigned.ipa"
+cp -R build/Release-iphoneos/Velvet.app build/ipa/Payload/
+(cd build/ipa && zip -qry "../Velvet-$VERSION-unsigned.ipa" Payload)
+echo "Built ios/build/Velvet-$VERSION-unsigned.ipa"

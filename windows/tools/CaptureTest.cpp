@@ -1,4 +1,4 @@
-// CaptureTest: opens the "iPhone Webcam" device like any camera app would, reads frames,
+// CaptureTest: opens the "Velvet" device like any camera app would, reads frames,
 // reports the frame rate and saves the last frame as a PNG.
 
 #include <windows.h>
@@ -68,7 +68,7 @@ int wmain(int argc, wchar_t** argv)
     const wchar_t* output = argc > 1 ? argv[1] : L"capture.png";
     int frameCount = argc > 2 ? _wtoi(argv[2]) : 90;
     UINT32 requestedWidth = argc > 3 ? static_cast<UINT32>(_wtoi(argv[3])) : 0;
-    // Optional 4th argument: path of IPhoneWebcamSource.dll to load in-process instead of using the
+    // Optional 4th argument: path of VelvetSource.dll to load in-process instead of using the
     // registered camera (tests the source without the Frame Server; frames are the placeholder).
     const wchar_t* sourceDll = argc > 4 ? argv[4] : nullptr;
 
@@ -107,7 +107,7 @@ int wmain(int argc, wchar_t** argv)
             UINT32 length = 0;
             devices[i]->GetAllocatedString(MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &name, &length);
             wprintf(L"Camera: %s\n", name ? name : L"?");
-            if (name && wcsncmp(name, L"iPhone Webcam", 13) == 0) device = devices[i];
+            if (name && wcsncmp(name, L"Velvet", 6) == 0) device = devices[i];
             CoTaskMemFree(name);
         }
         for (UINT32 i = 0; i < count; ++i) devices[i]->Release();
@@ -115,7 +115,7 @@ int wmain(int argc, wchar_t** argv)
     }
     if (!device)
     {
-        printf("iPhone Webcam not found\n");
+        printf("Velvet not found\n");
         return 1;
     }
 

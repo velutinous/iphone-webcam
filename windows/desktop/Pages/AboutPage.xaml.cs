@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 
-namespace IPhoneWebcam.Desktop.Pages;
+namespace Velvet.Desktop.Pages;
 
 public partial class AboutPage : Page
 {

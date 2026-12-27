@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main, picture-quality]
+    branches: [main, velvet]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -26,7 +26,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             version="${GITHUB_REF_NAME#v}"
           else
-            version="1.4.${GITHUB_RUN_NUMBER}"
+            version="2.0.${GITHUB_RUN_NUMBER}"
           fi
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Tags must look like v1.2.3 (got $GITHUB_REF_NAME)"
@@ -114,7 +114,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "$GITHUB_REF_NAME" dist/*
-          --title "iPhone Webcam ${{ needs.version.outputs.version }}"
+          --title "Velvet ${{ needs.version.outputs.version }}"
           --notes-file .github/release-notes.md
           --generate-notes
           --verify-tag

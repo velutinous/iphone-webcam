@@ -1,12 +1,12 @@
 #Requires -RunAsAdministrator
 $ErrorActionPreference = 'Stop'
-$installDir = Join-Path $env:ProgramFiles 'IPhoneWebcam'
-$dll = Join-Path $installDir 'IPhoneWebcamSource.dll'
-$shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'iPhone Webcam.lnk'
+$installDir = Join-Path $env:ProgramFiles 'Velvet'
+$dll = Join-Path $installDir 'VelvetSource.dll'
+$shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Velvet.lnk'
 
 $running = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installDir, 'OrdinalIgnoreCase') }
 if ($running) {
-    throw "iPhone Webcam is running. Exit it from the tray icon menu, then run this script again."
+    throw "Velvet is running. Exit it from the tray icon menu, then run this script again."
 }
 
 if (Test-Path $dll) {
@@ -17,8 +17,8 @@ Stop-Service FrameServer -Force -ErrorAction SilentlyContinue
 Remove-Item $shortcut -ErrorAction SilentlyContinue
 
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).IPhoneWebcam) {
-    Remove-ItemProperty $runKey -Name IPhoneWebcam
+if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).Velvet) {
+    Remove-ItemProperty $runKey -Name Velvet
 }
 
 Remove-Item -Recurse -Force $installDir -ErrorAction SilentlyContinue
@@ -29,5 +29,5 @@ if (Test-Path $installDir) {
     [Native.Kernel32]::MoveFileEx($installDir, $null, 4) | Out-Null
     Write-Warning "Some files are in use by the Windows Camera Frame Server; they will be removed after a reboot."
 } else {
-    Write-Host 'Uninstalled. (Settings remain in %APPDATA%\IPhoneWebcam.)'
+    Write-Host 'Uninstalled. (Settings remain in %APPDATA%\Velvet.)'
 }

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>iPhone Webcam</string>
+	<string>Velvet</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,10 +25,10 @@
 	<key>NSCameraUsageDescription</key>
 	<string>The camera image is streamed to your PC so it can be used as a webcam.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Your PC connects to this iPhone over the local Wi-Fi network to receive the video.</string>
+	<string>Your PC connects to this iPhone over Wi-Fi or a USB cable to receive the video.</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_iphonewebcam._tcp</string>
+		<string>_velvetcam._tcp</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

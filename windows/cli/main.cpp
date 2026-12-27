@@ -1,4 +1,4 @@
-// Command-line front end for IPhoneWebcamEngine.dll (the desktop app uses the same API).
+// Command-line front end for VelvetEngine.dll (the desktop app uses the same API).
 
 #include <windows.h>
 #include <atomic>
@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "../engine/IPhoneWebcamEngine.h"
+#include "../engine/VelvetEngine.h"
 
 namespace
 {
@@ -20,7 +20,7 @@ namespace
 
     void PrintUsage()
     {
-        wprintf(L"Usage: IPhoneWebcamCli.exe [--ip <address>] [--port <port>] [--no-camera] [--software-decode]\n"
+        wprintf(L"Usage: VelvetCli.exe [--ip <address>] [--port <port>] [--no-camera] [--software-decode]\n"
                 L"                           [--mirror] [--rotate180] [--preview-test]\n"
                 L"                           [--autoframe] [--framing <0-100>] [--redness <0-100>] [--smooth <0-100>]\n"
                 L"  --ip               Connect to this iPhone address instead of the first discovered phone\n"
@@ -70,9 +70,9 @@ namespace
     {
         switch (state)
         {
-        case IPWC_STATE_CONNECTING: return L"connecting";
-        case IPWC_STATE_STREAMING: return L"streaming";
-        case IPWC_STATE_RECONNECTING: return L"reconnecting";
+        case VELVET_STATE_CONNECTING: return L"connecting";
+        case VELVET_STATE_STREAMING: return L"streaming";
+        case VELVET_STATE_RECONNECTING: return L"reconnecting";
         default: return L"idle";
         }
     }
@@ -81,8 +81,8 @@ namespace
     {
         switch (camera)
         {
-        case IPWC_CAMERA_READY: return L"ready";
-        case IPWC_CAMERA_IN_USE: return L"in use";
+        case VELVET_CAMERA_READY: return L"ready";
+        case VELVET_CAMERA_IN_USE: return L"in use";
         default: return L"unavailable";
         }
     }
@@ -127,55 +127,55 @@ int wmain(int argc, wchar_t** argv)
     }
 
     SetConsoleCtrlHandler(OnConsoleCtrl, TRUE);
-    HRESULT hr = IPWC_Initialize();
+    HRESULT hr = VELVET_Initialize();
     if (FAILED(hr))
     {
         wprintf(L"Engine initialization failed (0x%08X)\n", hr);
         return 1;
     }
-    IPWC_SetHardwareDecode(!softwareDecode);
-    IPWC_SetTransform(mirror, rotate);
-    IPWC_SetPreviewEnabled(previewTest);
-    IPWC_SetAutoFraming(autoFrame, framing);
-    IPWC_SetRetouch(redness, smooth);
-    hr = IPWC_SetOutputFormat(formatWidth, formatHeight, formatFps);
+    VELVET_SetHardwareDecode(!softwareDecode);
+    VELVET_SetTransform(mirror, rotate);
+    VELVET_SetPreviewEnabled(previewTest);
+    VELVET_SetAutoFraming(autoFrame, framing);
+    VELVET_SetRetouch(redness, smooth);
+    hr = VELVET_SetOutputFormat(formatWidth, formatHeight, formatFps);
     if (FAILED(hr))
     {
         wprintf(L"Unsupported format %dx%d@%d\n", formatWidth, formatHeight, formatFps);
-        IPWC_Shutdown();
+        VELVET_Shutdown();
         return 1;
     }
-    if (frameOnce) IPWC_FrameOnce();
+    if (frameOnce) VELVET_FrameOnce();
 
     if (!noCamera)
     {
-        hr = IPWC_StartVirtualCamera();
+        hr = VELVET_StartVirtualCamera();
         if (FAILED(hr))
         {
             wprintf(L"Could not create the virtual camera (0x%08X). Run scripts\\install.ps1 as administrator.\n", hr);
-            IPWC_Shutdown();
+            VELVET_Shutdown();
             return 2;
         }
-        wprintf(L"Virtual camera \"iPhone Webcam\" is available.\n");
+        wprintf(L"Virtual camera \"Velvet\" is available.\n");
     }
 
     if (!ip.empty())
     {
-        IPWC_Connect(L"", ip.c_str(), port);
+        VELVET_Connect(L"", ip.c_str(), port);
     }
     else
     {
         wprintf(L"Searching for the iPhone app on the local network...\n");
-        IPWC_DEVICE device{};
-        while (!g_stop && IPWC_GetDevices(&device, 1) == 0) Sleep(250);
+        VELVET_DEVICE device{};
+        while (!g_stop && VELVET_GetDevices(&device, 1) == 0) Sleep(250);
         if (!g_stop)
         {
             wprintf(L"Found \"%s\" at %s:%u\n", device.name, device.address, device.port);
-            IPWC_Connect(device.name, device.address, device.port);
+            VELVET_Connect(device.name, device.address, device.port);
         }
     }
 
-    std::vector<uint8_t> preview(static_cast<size_t>(IPWC_PREVIEW_WIDTH) * IPWC_PREVIEW_HEIGHT * 4);
+    std::vector<uint8_t> preview(static_cast<size_t>(VELVET_PREVIEW_WIDTH) * VELVET_PREVIEW_HEIGHT * 4);
     int64_t lastPreview = 0;
     int previewFrames = 0;
     std::wstring lastMessage;
@@ -186,7 +186,7 @@ int wmain(int argc, wchar_t** argv)
             Sleep(50);
             if (previewTest)
             {
-                int64_t id = IPWC_GetPreviewFrame(preview.data(), IPWC_PREVIEW_WIDTH * 4, lastPreview);
+                int64_t id = VELVET_GetPreviewFrame(preview.data(), VELVET_PREVIEW_WIDTH * 4, lastPreview);
                 if (id != 0)
                 {
                     lastPreview = id;
@@ -195,9 +195,9 @@ int wmain(int argc, wchar_t** argv)
             }
         }
 
-        IPWC_STATUS status{};
-        IPWC_GetStatus(&status);
-        if (status.state == IPWC_STATE_STREAMING)
+        VELVET_STATUS status{};
+        VELVET_GetStatus(&status);
+        if (status.state == VELVET_STATE_STREAMING)
         {
             wprintf(L"%-10s %2d fps  %dx%d  %5.1f Mbit/s  %s  camera: %s",
                     StateName(status.state), status.fps, status.width, status.height,
@@ -216,15 +216,15 @@ int wmain(int argc, wchar_t** argv)
         lastMessage = status.message;
         previewFrames = 0;
 
-        if (!snapshot.empty() && status.state == IPWC_STATE_STREAMING && --snapshotSeconds <= 0 && lastPreview != 0)
+        if (!snapshot.empty() && status.state == VELVET_STATE_STREAMING && --snapshotSeconds <= 0 && lastPreview != 0)
         {
-            bool saved = SaveBmp(snapshot, preview, IPWC_PREVIEW_WIDTH, IPWC_PREVIEW_HEIGHT);
+            bool saved = SaveBmp(snapshot, preview, VELVET_PREVIEW_WIDTH, VELVET_PREVIEW_HEIGHT);
             wprintf(L"%s %s\n", saved ? L"Saved snapshot" : L"Couldn't save snapshot", snapshot.c_str());
             break;
         }
     }
 
     wprintf(L"Shutting down...\n");
-    IPWC_Shutdown();
+    VELVET_Shutdown();
     return 0;
 }

@@ -1,17 +1,19 @@
-# iPhone Webcam
+# Velvet
 
 [![Build](https://github.com/velutinous/iphone-webcam/actions/workflows/build.yml/badge.svg)](https://github.com/velutinous/iphone-webcam/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 Use your iPhone as a **4K webcam** (or 1080p/720p at 60 fps) for Windows 11 over Wi-Fi or a USB cable — a small, open-source alternative to Camo Studio.
-The iPhone streams H.264 video to a desktop app that feeds a virtual camera called **iPhone Webcam**, which you can pick in Zoom, Teams, Google Meet, OBS, Discord, the Windows Camera app, …
+The iPhone streams H.264 video to a desktop app that feeds a virtual camera called **Velvet**, which you can pick in Zoom, Teams, Google Meet, OBS, Discord, the Windows Camera app, …
 
-Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), which most of the code comes from. This version adds picture quality controls, a 4K → 1080p mode and streaming over a USB cable.
+Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), which most of the code comes from. Velvet adds picture quality controls, a 4K → 1080p mode, a USB cable connection, saved looks and background blur.
 
 - **Picture quality** controls for the iPhone camera: data rate, lens, brightness, colour warmth, and exposure/focus locks
 - Choose the resolution: **4K 30 fps, 1080p 60/30 fps or 720p 60/30 fps** — or **4K → 1080p**, which films in 4K for apps that only take 1080p
 - **Auto-framing** follows your face (like Center Stage), or **Frame me** zooms in once on demand and keeps that framing
 - **Retouch**: reduce facial redness and smooth skin — applied only to skin on your face
+- **Background blur** in every app, done by the iPhone
+- **Looks**: save your picture settings under a name and switch in one click
 - GPU-accelerated decoding and effects, low latency, automatic discovery and reconnection
 - Desktop app with live preview, status, mirror/rotate, system tray (*Close to tray*) and *Start with Windows*
 - Builds for **Windows x64** and **Windows ARM64**
@@ -26,19 +28,19 @@ Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), wh
 ## Install on Windows
 
 1. Open the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest) and download the setup for your PC:
-   - `IPhoneWebcam-Setup-<version>-x64.exe` for Intel/AMD PCs (most PCs)
-   - `IPhoneWebcam-Setup-<version>-arm64.exe` for ARM PCs (Snapdragon, e.g. Surface Pro 11, Copilot+ PCs)
+   - `Velvet-Setup-<version>-x64.exe` for Intel/AMD PCs (most PCs)
+   - `Velvet-Setup-<version>-arm64.exe` for ARM PCs (Snapdragon, e.g. Surface Pro 11, Copilot+ PCs)
 
    Not sure? *Settings → System → About → System type* says "x64-based" or "ARM-based".
 2. Run it. The installer isn't code-signed, so if SmartScreen shows *"Windows protected your PC"*, click **More info → Run anyway**. Approve the administrator prompt (needed to register the virtual camera).
-3. Start **iPhone Webcam** from the Start menu.
+3. Start **Velvet** from the Start menu.
 
-Nothing else is needed — the .NET runtime is included. To uninstall, use *Settings → Apps → Installed apps → iPhone Webcam*.
+Nothing else is needed — the .NET runtime is included. To uninstall, use *Settings → Apps → Installed apps → Velvet*.
 
 <details>
 <summary>Install without the setup program (.zip)</summary>
 
-Download `IPhoneWebcam-<version>-<arch>.zip`, extract it, then in an **administrator** PowerShell inside the extracted folder:
+Download `Velvet-<version>-<arch>.zip`, extract it, then in an **administrator** PowerShell inside the extracted folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1     # copies to Program Files, registers the camera, adds a Start menu shortcut
@@ -54,7 +56,7 @@ Choose **one** of these options. *Sideloadly* is quickest for a one-off install;
 
 ### Option A — from Windows with Sideloadly (no Mac needed)
 
-1. Download `IPhoneWebcam-<version>-unsigned.ipa` from the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest).
+1. Download `Velvet-<version>-unsigned.ipa` from the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest).
 2. Install **iTunes** and **iCloud** for Windows from Apple's direct download links — *not* the Microsoft Store versions (Sideloadly needs the drivers and Apple ID components they install). If you have the Microsoft Store versions, uninstall them first.
    - iTunes (64-bit): <https://www.apple.com/itunes/download/win64>
    - iCloud: <https://updates.cdn-apple.com/2020/windows/001-39935-20200911-1A70AA56-F448-11EA-8CC0-99D41950005E/iCloudSetup.exe>
@@ -64,11 +66,11 @@ Choose **one** of these options. *Sideloadly* is quickest for a one-off install;
 3. Install [Sideloadly](https://sideloadly.io/) and start it.
 4. Connect the iPhone with a USB cable, unlock it and tap **Trust** on the phone.
 5. In Sideloadly: drag the `.ipa` onto the window, select your iPhone, enter your Apple ID and click **Start**. Enter the verification code if asked.
-   - If you get an error that the bundle ID isn't available, open *Advanced options* and enable **Change bundle ID** (use e.g. `com.yourname.iphonewebcam`).
+   - If you get an error that the bundle ID isn't available, open *Advanced options* and enable **Change bundle ID** (use e.g. `com.yourname.velvet`).
 6. On the iPhone:
    - enable **Developer Mode**: *Settings → Privacy & Security → Developer Mode* → on, then restart and confirm;
    - trust your certificate: *Settings → General → VPN & Device Management* → your Apple ID → **Trust**.
-7. Open **iPhone Webcam** and allow **Camera** and **Local Network** access.
+7. Open **Velvet** and allow **Camera** and **Local Network** access.
 
 To renew after 7 days, repeat step 5 (or enable Sideloadly's automatic refresh).
 
@@ -78,7 +80,7 @@ To renew after 7 days, repeat step 5 (or enable Sideloadly's automatic refresh).
 
 > Use **AltStore Classic** (the one installed with AltServer). *AltStore PAL* (EU, Japan, Brazil) only installs notarized apps, so it can't install this `.ipa`.
 
-Limits of a free Apple ID: at most **3 sideloaded apps** on the device (AltStore itself uses one) and **10 App IDs per week** (iPhone Webcam needs one).
+Limits of a free Apple ID: at most **3 sideloaded apps** on the device (AltStore itself uses one) and **10 App IDs per week** (Velvet needs one).
 
 <details open>
 <summary><b>Step 1 — Install AltServer on your Windows PC</b> (one time)</summary>
@@ -109,10 +111,10 @@ On a Mac, use [AltServer for macOS](https://faq.altstore.io/altstore-classic/how
 </details>
 
 <details open>
-<summary><b>Step 3 — Download the iPhone Webcam app onto the iPhone</b></summary>
+<summary><b>Step 3 — Download the Velvet app onto the iPhone</b></summary>
 
 1. On the iPhone, open **Safari** and go to <https://github.com/velutinous/iphone-webcam/releases/latest>.
-2. Under *Assets*, tap **`IPhoneWebcam-<version>-unsigned.ipa`** → **Download**. Safari saves it in the **Files** app → *On My iPhone* (or *iCloud Drive*) → **Downloads**.
+2. Under *Assets*, tap **`Velvet-<version>-unsigned.ipa`** → **Download**. Safari saves it in the **Files** app → *On My iPhone* (or *iCloud Drive*) → **Downloads**.
 
    *Alternatively, download it on the PC and copy it to the iPhone through iCloud Drive, or via AirDrop from a Mac.*
 </details>
@@ -123,9 +125,9 @@ On a Mac, use [AltServer for macOS](https://faq.altstore.io/altstore-classic/how
 1. Make sure **AltServer is running on the PC** and both devices are on the **same Wi-Fi** (or connect the iPhone with the USB cable — that always works).
 2. Open **AltStore** on the iPhone. If it asks you to sign in, use the same Apple ID as in step 2 (*Settings* tab → *Sign in with Apple ID*).
 3. Go to the **My Apps** tab and tap **+** (top-left).
-4. Pick `IPhoneWebcam-<version>-unsigned.ipa` from **Downloads**.
-5. Wait while AltStore signs and installs it (a progress bar is shown; it registers one App ID for the app — you don't need to change the bundle ID). **iPhone Webcam** appears on the home screen and in *My Apps* with "Expires in 7 days".
-6. Open **iPhone Webcam** and tap **Allow** for **Camera** and for **Local Network** — the PC can't find the phone without the Local Network permission. The certificate is the same one you trusted for AltStore, so no extra trust step is needed.
+4. Pick `Velvet-<version>-unsigned.ipa` from **Downloads**.
+5. Wait while AltStore signs and installs it (a progress bar is shown; it registers one App ID for the app — you don't need to change the bundle ID). **Velvet** appears on the home screen and in *My Apps* with "Expires in 7 days".
+6. Open **Velvet** and tap **Allow** for **Camera** and for **Local Network** — the PC can't find the phone without the Local Network permission. The certificate is the same one you trusted for AltStore, so no extra trust step is needed.
 </details>
 
 <details>
@@ -154,7 +156,7 @@ Download the new `.ipa` in Safari (step 3), then in AltStore → **My Apps** →
 | *"Maximum number of App IDs"* | A free Apple ID can register 10 App IDs per 7 days. Wait until some expire (*My Apps → View App IDs* shows when). |
 | *"Untrusted Developer"* when opening an app | Trust the certificate: *Settings → General → VPN & Device Management*. |
 | App opens and closes immediately / *"Developer Mode required"* | Turn on *Settings → Privacy & Security → Developer Mode* and restart. |
-| The PC never finds the phone in iPhone Webcam | *Settings → Privacy & Security → Local Network* → enable **iPhone Webcam**, or use *Connect by IP address* in the desktop app. |
+| The PC never finds the phone in Velvet | *Settings → Privacy & Security → Local Network* → enable **Velvet**, or use *Connect by IP address* in the desktop app. |
 
 More help: [official AltStore troubleshooting guide](https://faq.altstore.io/altstore-classic/troubleshooting-guide).
 </details>
@@ -165,18 +167,18 @@ More help: [official AltStore troubleshooting guide](https://faq.altstore.io/alt
    ```sh
    brew install xcodegen
    cd ios && xcodegen
-   open IPhoneWebcam.xcodeproj
+   open Velvet.xcodeproj
    ```
-2. Xcode → *Settings → Accounts*: add your Apple ID. In the target's *Signing & Capabilities*, choose your *Personal Team*. If the bundle identifier is reported as unavailable, change it to something unique (e.g. `com.yourname.iphonewebcam`).
+2. Xcode → *Settings → Accounts*: add your Apple ID. In the target's *Signing & Capabilities*, choose your *Personal Team*. If the bundle identifier is reported as unavailable, change it to something unique (e.g. `com.yourname.velvet`).
 3. Connect the iPhone, enable **Developer Mode** on it (see above), select it as the run destination and press **Run**.
 4. Trust the certificate on the iPhone (see above) and allow Camera and Local Network access.
 
 ## Using it
 
-1. Start **iPhone Webcam** on the PC and open the app on the iPhone. The PC finds the phone automatically and connects; the preview appears in the desktop app.
+1. Start **Velvet** on the PC and open the app on the iPhone. The PC finds the phone automatically and connects; the preview appears in the desktop app.
    To pick another phone, use the **Device** list in the left panel. If the phone isn't found (some routers block discovery), click **Connect by IP address…** and enter the IP shown in the iPhone app.
 2. Mount the iPhone in **landscape** (either direction — the image is kept upright). The app must stay open in the foreground; the screen won't auto-lock.
-3. In your video app choose the camera **iPhone Webcam**.
+3. In your video app choose the camera **Velvet**.
 
 The desktop app follows the Windows 11 look (light or dark, matching Windows): the **left panel** holds the device and the effects, the **title bar** shows whether an app is using the camera and the chosen resolution, and the **status panel** on the right (toggle with the panel button in the title bar) shows connection details. The **gear** button opens **Settings**: app theme, *Run at startup*, *Close to tray*, connect by IP, automatic reconnection, resolution, GPU decoding and camera status (Ctrl+1…4 switch between its pages).
 
@@ -199,11 +201,18 @@ The iPhone switches its camera to that format and the virtual camera offers exac
 
 ### Use a USB cable
 
-A cable is steadier than Wi-Fi, especially at 4K with *High* or *Maximum* quality. You need [Node.js](https://nodejs.org) and iTunes on the PC.
+A cable is steadier than Wi-Fi, especially at 4K with *High* or *Maximum* quality. It needs iTunes on the PC, because the connection goes through Apple's USB service.
 
-1. Plug in the iPhone, unlock it, tap **Trust** if asked, and open the iPhone Webcam app on it.
-2. Run [windows/cable/Start iPhone Cable Camera.cmd](windows/cable/) and keep its window open. (It starts the Microsoft Store version of iTunes; with the other version, open iTunes yourself.)
-3. In the desktop app, click **Connect by IP address…** and enter `127.0.0.1`.
+1. Plug in the iPhone, unlock it, tap **Trust** if asked, and open Velvet on it.
+2. In the desktop app, pick **iPhone on the cable** from the device list. Velvet opens iTunes if it isn't running; leave it open.
+
+### Looks
+
+Set up the picture the way you like it, click the save button under **Looks** and give it a name, e.g. *Evening*. Picking a look later switches quality, lens, brightness, colour, background blur, framing and retouch in one go. Saving under the same name replaces the look.
+
+### Background blur
+
+**Blur background** hides the room behind you in every video app. The iPhone separates you from the background before it sends the picture, so it doesn't use the PC's processor. It is hardest work for the phone at 4K and 60 fps; if the frame rate drops, choose a smaller format.
 
 ### Framing and retouch
 
@@ -222,7 +231,7 @@ Effects need a DirectX 11 graphics card (any PC that runs Windows 11 has one); t
 |---------|-----|
 | The setup says this PC isn't supported | You downloaded the wrong architecture (x64 vs arm64), or the PC runs Windows 10. |
 | Red banner "The virtual camera isn't available" | Reinstall with the setup program (it registers the camera). Windows 11 is required. |
-| The phone doesn't appear in the list | Same network? App open on the iPhone? *Settings → Privacy & Security → Local Network → iPhone Webcam* enabled? Guest/public Wi-Fi often isolates devices. Use *Connect by IP address*. |
+| The phone doesn't appear in the list | Same network? App open on the iPhone? *Settings → Privacy & Security → Local Network → Velvet* enabled? Guest/public Wi-Fi often isolates devices. Use *Connect by IP address*. |
 | Video apps show a gray picture | The desktop app isn't receiving video — check its status panel. |
 | Choppy video / freezes | Choose a lower resolution (title bar button), move closer to the router, use 5/6 GHz Wi-Fi, connect the PC by Ethernet. |
 | Decoder shows `CPU (software)` and < 30 fps | GPU decoding isn't available: update the graphics driver. |
@@ -242,7 +251,7 @@ Prerequisites: Visual Studio 2022 or Build Tools with the *Desktop development w
 ```powershell
 cd windows
 .\build.cmd x64 1.0.0                              # or: .\build.cmd arm64 1.0.0  →  build\<arch>\app
-.\installer\package.ps1 -Arch x64 -Version 1.0.0   # →  build\dist\IPhoneWebcam-Setup-1.0.0-x64.exe and .zip
+.\installer\package.ps1 -Arch x64 -Version 1.0.0   # →  build\dist\Velvet-Setup-1.0.0-x64.exe and .zip
 ```
 
 To install a local build directly: `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1` (elevated).
@@ -254,18 +263,18 @@ Testing without an iPhone:
                                                               # follows format requests like the iPhone (--fixed-format: ignore them);
                                                               # --face-size 0.15, --still-face, --no-faces: no face data, --no-face: plain pattern
 # Run the desktop app next to an installed copy, without touching the real virtual camera:
-.\build\x64\app\IPhoneWebcam.exe --dev                        # then connect to 127.0.0.1
+.\build\x64\app\Velvet.exe --dev                        # then connect to 127.0.0.1
 # or headless, saving the processed picture:
-.\build\x64\app\IPhoneWebcamCli.exe --ip 127.0.0.1 --no-camera --format 1080p60 --frame-once --redness 80 --smooth 60 --snapshot out.bmp
+.\build\x64\app\VelvetCli.exe --ip 127.0.0.1 --no-camera --format 1080p60 --frame-once --redness 80 --smooth 60 --snapshot out.bmp
 .\build\x64\native\CaptureTest.exe capture.png 90             # opens the virtual camera, prints the offered format and fps, saves a frame
-.\build\x64\native\CaptureTest.exe capture.png 90 0 .\build\x64\native\IPhoneWebcamSource.dll   # same, loading the camera source in-process
+.\build\x64\native\CaptureTest.exe capture.png 90 0 .\build\x64\native\VelvetSource.dll   # same, loading the camera source in-process
 ```
 </details>
 
 <details>
 <summary>iPhone app</summary>
 
-On a Mac with Xcode: `ios/build-ipa.sh <version> <build>` produces an unsigned `ios/build/IPhoneWebcam-<version>-unsigned.ipa`, or open the XcodeGen project as described in *Option C*.
+On a Mac with Xcode: `ios/build-ipa.sh <version> <build>` produces an unsigned `ios/build/Velvet-<version>-unsigned.ipa`, or open the XcodeGen project as described in *Option C*.
 </details>
 
 <details>
@@ -283,8 +292,8 @@ git tag v1.2.3 && git push origin v1.2.3
 ```
  iPhone app (Swift)                         Windows PC
 ┌──────────────────────┐   Wi-Fi/TCP   ┌───────────────────────────────┐  shared   ┌────────────────────────────┐
-│ AVCapture 4K30       │──────────────▶│ IPhoneWebcam.exe (WPF desktop) │  memory   │ IPhoneWebcamSource.dll     │
-│ VideoToolbox H.264   │  H.264 Annex B │  └ IPhoneWebcamEngine.dll      │─────────▶│ Media Foundation virtual   │──▶ Zoom, Teams,
+│ AVCapture 4K30       │──────────────▶│ Velvet.exe (WPF desktop) │  memory   │ VelvetSource.dll     │
+│ VideoToolbox H.264   │  H.264 Annex B │  └ VelvetEngine.dll      │─────────▶│ Media Foundation virtual   │──▶ Zoom, Teams,
 │ Bonjour + TCP :5005  │◀── 'K' (IDR) ──│    mDNS, GPU decode, vcam reg. │   NV12    │ camera (in Frame Server)   │    OBS, Camera…
 └──────────────────────┘               └───────────────────────────────┘           └────────────────────────────┘
 ```
@@ -293,18 +302,17 @@ git tag v1.2.3 && git push origin v1.2.3
 |------|------|
 | [ios/](ios/) | iPhone app (SwiftUI, AVFoundation, VideoToolbox, Network.framework) |
 | [windows/desktop/](windows/desktop/) | Desktop app (C# WPF, .NET 10, Fluent design with [WPF UI](https://github.com/lepoco/wpfui)): preview, device and effect controls, status, Settings window, tray |
-| [windows/engine/](windows/engine/) | `IPhoneWebcamEngine.dll` (C++): discovery, connection, GPU H.264 decoding, GPU effects (auto-framing, retouch), virtual camera registration, preview — C API in [IPhoneWebcamEngine.h](windows/engine/IPhoneWebcamEngine.h) |
+| [windows/engine/](windows/engine/) | `VelvetEngine.dll` (C++): discovery, connection, GPU H.264 decoding, GPU effects (auto-framing, retouch), virtual camera registration, preview — C API in [VelvetEngine.h](windows/engine/VelvetEngine.h) |
 | [windows/source/](windows/source/) | Virtual camera media source DLL, loaded by the Windows Camera Frame Server |
 | [windows/common/SharedFrame.h](windows/common/SharedFrame.h) | Shared-memory contract between the engine and the source DLL |
-| [windows/cli/](windows/cli/) | `IPhoneWebcamCli.exe`, a console front end for the engine |
+| [windows/cli/](windows/cli/) | `VelvetCli.exe`, a console front end for the engine |
 | [windows/installer/](windows/installer/) | Inno Setup script and packaging script |
-| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera) and `PictureTest` (checks the commands sent to the iPhone) |
-| [windows/cable/](windows/cable/) | Tunnels the stream over a USB cable through Apple's USB service (Node.js) |
+| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone) and `UsbTest` (checks the cable connection) |
 
-**Protocol.** The iPhone listens on TCP port 5005 and advertises `_iphonewebcam._tcp` via Bonjour. Each message is `uint32 big-endian length | uint8 type | payload`:
-type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s). Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings. When the network can't keep up, the phone drops frames until the next keyframe.
+**Protocol.** The iPhone listens on TCP port 5005 and advertises `_velvetcam._tcp` via Bonjour. Each message is `uint32 big-endian length | uint8 type | payload`:
+type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s). Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings, and `B` + `0x80 + strength` (0-100, 0 = off) for the background blur. Over a cable the same connection goes through the usbmux service of iTunes on `127.0.0.1:27015` ([UsbMux.cpp](windows/engine/UsbMux.cpp)). When the network can't keep up, the phone drops frames until the next keyframe.
 
-**Virtual camera format.** The app that registered the camera writes the chosen format to `%ProgramData%\IPhoneWebcam\camera-format.txt`; the camera source (running in the Windows Camera Frame Server as LOCAL SERVICE) offers exactly that format. Because the Frame Server keeps a camera source alive while the camera is registered, the engine re-registers the camera after a format change as soon as no app is using it. Installers stop the Frame Server service so an updated camera DLL is loaded (Windows restarts it on demand).
+**Virtual camera format.** The app that registered the camera writes the chosen format to `%ProgramData%\Velvet\camera-format.txt`; the camera source (running in the Windows Camera Frame Server as LOCAL SERVICE) offers exactly that format. Because the Frame Server keeps a camera source alive while the camera is registered, the engine re-registers the camera after a format change as soon as no app is using it. Installers stop the Frame Server service so an updated camera DLL is loaded (Windows restarts it on demand).
 
 **Effects pipeline.** Decoded frames stay on the GPU: two pixel-shader passes produce the final NV12 picture at the chosen output size — crop/zoom from the face tracker (follow or on-demand hold), letterboxing, mirror/rotate, bilateral skin smoothing on luma and redness reduction on chroma, masked by a YCbCr skin-tone classifier and the (motion-extrapolated) face ellipses ([VideoEffects.cpp](windows/engine/VideoEffects.cpp), [FaceTracker.cpp](windows/engine/FaceTracker.cpp)).
 

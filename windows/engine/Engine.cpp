@@ -1,4 +1,4 @@
-// IPhoneWebcamEngine: connection management, decoding, virtual camera and preview behind a C API.
+// VelvetEngine: connection management, decoding, virtual camera and preview behind a C API.
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -14,12 +14,13 @@
 #include <thread>
 #include <vector>
 
-#include "IPhoneWebcamEngine.h"
+#include "VelvetEngine.h"
 #include "DeviceBrowser.h"
 #include "Effects.h"
 #include "FrameWriter.h"
 #include "GpuDevice.h"
 #include "H264Decoder.h"
+#include "UsbMux.h"
 #include "VideoEffects.h"
 
 #include <algorithm>
@@ -71,6 +72,16 @@ namespace
         return true;
     }
 
+    void TuneSocket(SOCKET s)
+    {
+        BOOL noDelay = TRUE;
+        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&noDelay), sizeof(noDelay));
+        DWORD recvTimeout = 5000;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&recvTimeout), sizeof(recvTimeout));
+        int recvBuffer = 8 * 1024 * 1024;
+        setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&recvBuffer), sizeof(recvBuffer));
+    }
+
     SOCKET ConnectSocket(const std::wstring& address, uint16_t port)
     {
         sockaddr_in addr{};
@@ -95,13 +106,6 @@ namespace
         }
         nonBlocking = 0;
         ioctlsocket(s, FIONBIO, &nonBlocking);
-
-        BOOL noDelay = TRUE;
-        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&noDelay), sizeof(noDelay));
-        DWORD recvTimeout = 5000;
-        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&recvTimeout), sizeof(recvTimeout));
-        int recvBuffer = 8 * 1024 * 1024;
-        setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&recvBuffer), sizeof(recvBuffer));
         return s;
     }
 }
@@ -153,11 +157,12 @@ public:
         m_smoothing = std::clamp(smoothing, 0.0f, 1.0f);
     }
     HRESULT SetFormats(const vcam::CameraFormat& capture, const vcam::CameraFormat& output);
-    void SetPicture(const IPWC_PICTURE& picture);
+    void SetPicture(const VELVET_PICTURE& picture);
+    void SetBackgroundBlur(int32_t strength);
 
-    int32_t GetDevices(IPWC_DEVICE* devices, int32_t capacity);
+    int32_t GetDevices(VELVET_DEVICE* devices, int32_t capacity);
     void RefreshDevices() { m_browser.Refresh(); }
-    void GetStatus(IPWC_STATUS* status);
+    void GetStatus(VELVET_STATUS* status);
     int64_t GetPreview(uint8_t* bgra, int32_t stride, int64_t last) { return m_writer.CopyPreview(bgra, stride, last); }
 
 private:
@@ -175,7 +180,8 @@ private:
         return { static_cast<uint32_t>(packed >> 32), static_cast<uint32_t>((packed >> 16) & 0xFFFF), static_cast<uint32_t>(packed & 0xFFFF) };
     }
     static bool SendFormatCommand(SOCKET s, const vcam::CameraFormat& format);
-    static bool SendPictureCommand(SOCKET s, const IPWC_PICTURE& picture);
+    static bool SendPictureCommand(SOCKET s, const VELVET_PICTURE& picture);
+    static bool SendBlurCommand(SOCKET s, int32_t strength);
     HRESULT CreateCameraLocked();
     void CameraMaintenanceLoop();
 
@@ -206,9 +212,10 @@ private:
     std::atomic<uint64_t> m_outputFormat{ Pack(vcam::DefaultFormat) };
     std::atomic<uint64_t> m_captureFormat{ Pack(vcam::DefaultFormat) };
 
-    IPWC_PICTURE m_picture{ 0, 50, 0, -1, 0, 0 };
+    VELVET_PICTURE m_picture{ 0, 50, 0, -1, 0, 0 };
+    int32_t m_blur = 0;
 
-    IPWC_STATE m_state = IPWC_STATE_IDLE;
+    VELVET_STATE m_state = VELVET_STATE_IDLE;
     std::wstring m_message = L"Not connected";
     std::wstring m_decoder;
     bool m_hardwareActive = false;
@@ -244,7 +251,7 @@ HRESULT Engine::Initialize()
         vcam::CameraFormat format = OutputFormat();
         if (FAILED(m_effects.Initialize(m_gpu.get(), format.width, format.height)))
         {
-            OutputDebugStringW(L"IPhoneWebcamEngine: effects pipeline unavailable\n");
+            OutputDebugStringW(L"VelvetEngine: effects pipeline unavailable\n");
         }
     }
 
@@ -264,7 +271,7 @@ HRESULT Engine::StartVirtualCamera()
     // The camera source reads the format when an app opens the camera.
     if (!vcam::WriteCameraFormat(OutputFormat()))
     {
-        OutputDebugStringW(L"IPhoneWebcamEngine: couldn't write the camera format file\n");
+        OutputDebugStringW(L"VelvetEngine: couldn't write the camera format file\n");
     }
 
     HRESULT hr = CreateCameraLocked();
@@ -291,7 +298,7 @@ HRESULT Engine::CreateCameraLocked()
                                    MFVirtualCameraLifetime_Session,
                                    MFVirtualCameraAccess_CurrentUser,
                                    vcam::FriendlyName,
-                                   vcam::CLSID_IPhoneWebcamSourceString,
+                                   vcam::CLSID_VelvetSourceString,
                                    nullptr, 0, &camera);
         if (SUCCEEDED(hr)) hr = camera->Start(nullptr);
         if (SUCCEEDED(hr)) m_camera = camera;
@@ -316,7 +323,7 @@ void Engine::CameraMaintenanceLoop()
         if (inUse || m_stopping || OutputFormat() == m_cameraFormat) continue;
         if (FAILED(CreateCameraLocked()))
         {
-            OutputDebugStringW(L"IPhoneWebcamEngine: re-registering the virtual camera failed\n");
+            OutputDebugStringW(L"VelvetEngine: re-registering the virtual camera failed\n");
             m_writer.SetPublishEnabled(m_camera != nullptr);
             m_cameraFormat = OutputFormat(); // don't retry in a loop
         }
@@ -342,14 +349,28 @@ HRESULT Engine::SetFormats(const vcam::CameraFormat& capture, const vcam::Camera
     // Only the process that registered the camera controls its format (not --dev / --no-camera runs).
     if (m_camera && !vcam::WriteCameraFormat(output))
     {
-        OutputDebugStringW(L"IPhoneWebcamEngine: couldn't write the camera format file\n");
+        OutputDebugStringW(L"VelvetEngine: couldn't write the camera format file\n");
     }
     if (m_socket != INVALID_SOCKET) SendFormatCommand(m_socket, capture);
     m_cv.notify_all(); // camera maintenance re-registers the camera when it's idle
     return S_OK;
 }
 
-bool Engine::SendPictureCommand(SOCKET s, const IPWC_PICTURE& picture)
+bool Engine::SendBlurCommand(SOCKET s, int32_t strength)
+{
+    // 'B' | strength (0 = off). The high bit is explained in SendPictureCommand.
+    const uint8_t command[2] = { 'B', static_cast<uint8_t>(0x80 | strength) };
+    return send(s, reinterpret_cast<const char*>(command), sizeof(command), 0) == sizeof(command);
+}
+
+void Engine::SetBackgroundBlur(int32_t strength)
+{
+    std::lock_guard lock(m_lock);
+    m_blur = std::clamp(strength, 0, 100);
+    if (m_socket != INVALID_SOCKET) SendBlurCommand(m_socket, m_blur);
+}
+
+bool Engine::SendPictureCommand(SOCKET s, const VELVET_PICTURE& picture)
 {
     // 'Q' | quality | brightness | lock brightness | warmth (0 = auto, else value + 1) | lock focus | lens.
     // The high bit keeps older iPhone apps, which skip unknown bytes one by one, from reading a
@@ -364,7 +385,7 @@ bool Engine::SendPictureCommand(SOCKET s, const IPWC_PICTURE& picture)
     return send(s, reinterpret_cast<const char*>(command), sizeof(command), 0) == sizeof(command);
 }
 
-void Engine::SetPicture(const IPWC_PICTURE& picture)
+void Engine::SetPicture(const VELVET_PICTURE& picture)
 {
     std::lock_guard lock(m_lock);
     m_picture = picture;
@@ -434,18 +455,18 @@ void Engine::Disconnect()
             closesocket(m_socket);
             m_socket = INVALID_SOCKET;
         }
-        m_state = IPWC_STATE_IDLE;
+        m_state = VELVET_STATE_IDLE;
         m_message = L"Disconnected";
     }
     m_cv.notify_all();
 }
 
-int32_t Engine::GetDevices(IPWC_DEVICE* devices, int32_t capacity)
+int32_t Engine::GetDevices(VELVET_DEVICE* devices, int32_t capacity)
 {
     auto list = m_browser.Snapshot();
     for (int32_t i = 0; i < capacity && i < static_cast<int32_t>(list.size()); ++i)
     {
-        IPWC_DEVICE device{};
+        VELVET_DEVICE device{};
         CopyString(device.name, list[i].name);
         CopyString(device.address, list[i].address);
         device.port = list[i].port;
@@ -454,9 +475,9 @@ int32_t Engine::GetDevices(IPWC_DEVICE* devices, int32_t capacity)
     return static_cast<int32_t>(list.size());
 }
 
-void Engine::GetStatus(IPWC_STATUS* status)
+void Engine::GetStatus(VELVET_STATUS* status)
 {
-    IPWC_STATUS result{};
+    VELVET_STATUS result{};
     {
         std::lock_guard lock(m_lock);
         result.state = m_state;
@@ -469,12 +490,12 @@ void Engine::GetStatus(IPWC_STATUS* status)
         CopyString(result.address, m_hasTarget ? m_targetAddress : std::wstring());
         CopyString(result.decoder, m_decoder);
         CopyString(result.message, m_message);
-        result.camera = !m_camera ? IPWC_CAMERA_UNAVAILABLE : IPWC_CAMERA_READY;
+        result.camera = !m_camera ? VELVET_CAMERA_UNAVAILABLE : VELVET_CAMERA_READY;
         result.faces = m_faces;
         result.effectsAvailable = m_effects.IsReady() ? 1 : 0;
-        result.framing = m_frameOncePending ? IPWC_FRAMING_PENDING : m_framingMode.load();
+        result.framing = m_frameOncePending ? VELVET_FRAMING_PENDING : m_framingMode.load();
     }
-    if (result.camera == IPWC_CAMERA_READY && m_writer.IsCameraInUse()) result.camera = IPWC_CAMERA_IN_USE;
+    if (result.camera == VELVET_CAMERA_READY && m_writer.IsCameraInUse()) result.camera = VELVET_CAMERA_IN_USE;
     *status = result;
 }
 
@@ -492,13 +513,14 @@ void Engine::WorkerLoop()
     {
         if (!m_hasTarget)
         {
-            m_state = IPWC_STATE_IDLE;
+            m_state = VELVET_STATE_IDLE;
             m_cv.wait(lock, [this] { return m_stopping || m_hasTarget; });
             continue;
         }
 
         const uint64_t generation = m_generation;
-        if (!m_targetName.empty())
+        const bool usb = m_targetAddress == usbmux::Address;
+        if (!usb && !m_targetName.empty())
         {
             // Follow the phone if its IP address changed (e.g. new DHCP lease).
             lock.unlock();
@@ -513,11 +535,13 @@ void Engine::WorkerLoop()
         }
         const std::wstring address = m_targetAddress;
         const uint16_t port = m_targetPort;
-        m_state = IPWC_STATE_CONNECTING;
-        m_message = L"Connecting to " + address + L"…";
+        m_state = VELVET_STATE_CONNECTING;
+        m_message = usb ? L"Connecting over the cable…" : L"Connecting to " + address + L"…";
 
+        std::wstring reason;
         lock.unlock();
-        SOCKET s = ConnectSocket(address, port);
+        SOCKET s = usb ? usbmux::Connect(port, reason) : ConnectSocket(address, port);
+        if (s != INVALID_SOCKET) TuneSocket(s);
         lock.lock();
 
         if (generation != m_generation || m_stopping)
@@ -526,15 +550,14 @@ void Engine::WorkerLoop()
             continue;
         }
 
-        std::wstring reason;
         if (s == INVALID_SOCKET)
         {
-            reason = L"Can't reach " + address + L":" + std::to_wstring(port) + L". Is the app open on the iPhone?";
+            if (!usb) reason = L"Can't reach " + address + L":" + std::to_wstring(port) + L". Is the app open on the iPhone?";
         }
         else
         {
             m_socket = s;
-            m_state = IPWC_STATE_STREAMING;
+            m_state = VELVET_STATE_STREAMING;
             m_message = L"Connected";
             lock.unlock();
             reason = Stream(s);
@@ -552,11 +575,11 @@ void Engine::WorkerLoop()
         if (!m_autoReconnect)
         {
             m_hasTarget = false;
-            m_state = IPWC_STATE_IDLE;
+            m_state = VELVET_STATE_IDLE;
             m_message = reason;
             continue;
         }
-        m_state = IPWC_STATE_RECONNECTING;
+        m_state = VELVET_STATE_RECONNECTING;
         m_message = reason + L" Retrying…";
         m_cv.wait_for(lock, ReconnectDelay, [&] { return m_stopping || generation != m_generation; });
     }
@@ -601,6 +624,7 @@ std::wstring Engine::Stream(SOCKET s)
         std::lock_guard lock(m_lock);
         SendFormatCommand(s, CaptureFormat());
         SendPictureCommand(s, m_picture);
+        SendBlurCommand(s, m_blur);
     }
 
     auto writeFallback = [&](const DecodedFrame& frame) {
@@ -777,54 +801,55 @@ namespace
     }
 }
 
-IPWC_API HRESULT __stdcall IPWC_Initialize() { return TheEngine().Initialize(); }
-IPWC_API HRESULT __stdcall IPWC_StartVirtualCamera() { return TheEngine().StartVirtualCamera(); }
-IPWC_API void __stdcall IPWC_Shutdown() { TheEngine().Shutdown(); }
+VELVET_API HRESULT __stdcall VELVET_Initialize() { return TheEngine().Initialize(); }
+VELVET_API HRESULT __stdcall VELVET_StartVirtualCamera() { return TheEngine().StartVirtualCamera(); }
+VELVET_API void __stdcall VELVET_Shutdown() { TheEngine().Shutdown(); }
 
-IPWC_API void __stdcall IPWC_Connect(const wchar_t* name, const wchar_t* address, uint16_t port)
+VELVET_API void __stdcall VELVET_Connect(const wchar_t* name, const wchar_t* address, uint16_t port)
 {
     TheEngine().Connect(name ? name : L"", address ? address : L"", port);
 }
 
-IPWC_API void __stdcall IPWC_Disconnect() { TheEngine().Disconnect(); }
-IPWC_API void __stdcall IPWC_SetAutoReconnect(BOOL enabled) { TheEngine().SetAutoReconnect(enabled != FALSE); }
-IPWC_API void __stdcall IPWC_SetHardwareDecode(BOOL enabled) { TheEngine().SetHardwareDecode(enabled != FALSE); }
-IPWC_API void __stdcall IPWC_SetTransform(BOOL mirror, BOOL rotate180) { TheEngine().SetTransform(mirror != FALSE, rotate180 != FALSE); }
-IPWC_API void __stdcall IPWC_SetPreviewEnabled(BOOL enabled) { TheEngine().SetPreviewEnabled(enabled != FALSE); }
-IPWC_API void __stdcall IPWC_SetAutoFraming(BOOL enabled, float tightness) { TheEngine().SetAutoFraming(enabled != FALSE, tightness); }
-IPWC_API void __stdcall IPWC_FrameOnce() { TheEngine().FrameOnce(); }
-IPWC_API void __stdcall IPWC_ResetFraming() { TheEngine().ResetFraming(); }
-IPWC_API HRESULT __stdcall IPWC_SetOutputFormat(int32_t width, int32_t height, int32_t fps)
+VELVET_API void __stdcall VELVET_Disconnect() { TheEngine().Disconnect(); }
+VELVET_API void __stdcall VELVET_SetAutoReconnect(BOOL enabled) { TheEngine().SetAutoReconnect(enabled != FALSE); }
+VELVET_API void __stdcall VELVET_SetHardwareDecode(BOOL enabled) { TheEngine().SetHardwareDecode(enabled != FALSE); }
+VELVET_API void __stdcall VELVET_SetTransform(BOOL mirror, BOOL rotate180) { TheEngine().SetTransform(mirror != FALSE, rotate180 != FALSE); }
+VELVET_API void __stdcall VELVET_SetPreviewEnabled(BOOL enabled) { TheEngine().SetPreviewEnabled(enabled != FALSE); }
+VELVET_API void __stdcall VELVET_SetAutoFraming(BOOL enabled, float tightness) { TheEngine().SetAutoFraming(enabled != FALSE, tightness); }
+VELVET_API void __stdcall VELVET_FrameOnce() { TheEngine().FrameOnce(); }
+VELVET_API void __stdcall VELVET_ResetFraming() { TheEngine().ResetFraming(); }
+VELVET_API HRESULT __stdcall VELVET_SetOutputFormat(int32_t width, int32_t height, int32_t fps)
 {
-    return IPWC_SetFormats(width, height, width, height, fps);
+    return VELVET_SetFormats(width, height, width, height, fps);
 }
-IPWC_API HRESULT __stdcall IPWC_SetFormats(int32_t captureWidth, int32_t captureHeight, int32_t width, int32_t height, int32_t fps)
+VELVET_API HRESULT __stdcall VELVET_SetFormats(int32_t captureWidth, int32_t captureHeight, int32_t width, int32_t height, int32_t fps)
 {
     if (captureWidth <= 0 || captureHeight <= 0 || width <= 0 || height <= 0 || fps <= 0) return E_INVALIDARG;
     return TheEngine().SetFormats(
         { static_cast<uint32_t>(captureWidth), static_cast<uint32_t>(captureHeight), static_cast<uint32_t>(fps) },
         { static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(fps) });
 }
-IPWC_API void __stdcall IPWC_SetRetouch(float redness, float smoothing) { TheEngine().SetRetouch(redness, smoothing); }
+VELVET_API void __stdcall VELVET_SetBackgroundBlur(int32_t strength) { TheEngine().SetBackgroundBlur(strength); }
+VELVET_API void __stdcall VELVET_SetRetouch(float redness, float smoothing) { TheEngine().SetRetouch(redness, smoothing); }
 
-IPWC_API void __stdcall IPWC_SetPicture(const IPWC_PICTURE* picture)
+VELVET_API void __stdcall VELVET_SetPicture(const VELVET_PICTURE* picture)
 {
     if (picture) TheEngine().SetPicture(*picture);
 }
 
-IPWC_API int32_t __stdcall IPWC_GetDevices(IPWC_DEVICE* devices, int32_t capacity)
+VELVET_API int32_t __stdcall VELVET_GetDevices(VELVET_DEVICE* devices, int32_t capacity)
 {
     return TheEngine().GetDevices(devices, devices ? capacity : 0);
 }
 
-IPWC_API void __stdcall IPWC_RefreshDevices() { TheEngine().RefreshDevices(); }
+VELVET_API void __stdcall VELVET_RefreshDevices() { TheEngine().RefreshDevices(); }
 
-IPWC_API void __stdcall IPWC_GetStatus(IPWC_STATUS* status)
+VELVET_API void __stdcall VELVET_GetStatus(VELVET_STATUS* status)
 {
     if (status) TheEngine().GetStatus(status);
 }
 
-IPWC_API int64_t __stdcall IPWC_GetPreviewFrame(uint8_t* bgra, int32_t stride, int64_t lastFrameId)
+VELVET_API int64_t __stdcall VELVET_GetPreviewFrame(uint8_t* bgra, int32_t stride, int64_t lastFrameId)
 {
     return TheEngine().GetPreview(bgra, stride, lastFrameId);
 }

@@ -1,13 +1,13 @@
 using System;
 using Microsoft.Win32;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
 /// <summary>"Start with Windows" via the per-user Run key; the app then starts minimized to the tray.</summary>
 internal static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "IPhoneWebcam";
+    private const string ValueName = "Velvet";
 
     private static string Command => $"\"{Environment.ProcessPath}\" --minimized";
 

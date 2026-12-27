@@ -10,7 +10,7 @@ using Wpf.Ui.Controls;
 using Forms = System.Windows.Forms;
 using MenuItem = System.Windows.Controls.MenuItem;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
 /// <summary>
 /// System tray icon. The shell icon is a WinForms NotifyIcon (works even before any window has been
@@ -39,7 +39,7 @@ internal sealed class TrayIcon : IDisposable
         _icon = new Forms.NotifyIcon
         {
             Icon = new Icon(iconStream, Forms.SystemInformation.SmallIconSize),
-            Text = "iPhone Webcam",
+            Text = "Velvet",
             Visible = true,
         };
         _icon.MouseUp += (_, e) =>
@@ -59,7 +59,7 @@ internal sealed class TrayIcon : IDisposable
 
         bool visible = _anchor.IsVisible && _anchor.WindowState != WindowState.Minimized;
         var menu = new ContextMenu { MinWidth = 240 };
-        menu.Items.Add(Item(visible ? "Hide iPhone Webcam" : "Show iPhone Webcam",
+        menu.Items.Add(Item(visible ? "Hide Velvet" : "Show Velvet",
                             visible ? SymbolRegular.EyeOff24 : SymbolRegular.Eye24, _toggleWindow));
         menu.Items.Add(new Separator());
 
@@ -84,7 +84,7 @@ internal sealed class TrayIcon : IDisposable
 
         menu.Items.Add(Item("Settings", SymbolRegular.Settings24, _openSettings));
         menu.Items.Add(Item("Help & advice", SymbolRegular.QuestionCircle24, () => App.OpenUrl(App.ReadmeUrl)));
-        menu.Items.Add(Item("Quit iPhone Webcam", SymbolRegular.Dismiss24, _exit));
+        menu.Items.Add(Item("Quit Velvet", SymbolRegular.Dismiss24, _exit));
 
         // Without a foreground window of our own, the menu wouldn't close when clicking elsewhere.
         SetForegroundWindow(new WindowInteropHelper(_anchor).EnsureHandle());
@@ -107,10 +107,10 @@ internal sealed class TrayIcon : IDisposable
         EngineStatus status = _controller.Status;
         string text = status.State switch
         {
-            ConnectionState.Streaming => $"iPhone Webcam – streaming {status.Width}×{status.Height} @ {status.Fps} fps",
-            ConnectionState.Connecting => "iPhone Webcam – connecting…",
-            ConnectionState.Reconnecting => "iPhone Webcam – reconnecting…",
-            _ => "iPhone Webcam – not connected",
+            ConnectionState.Streaming => $"Velvet – streaming {status.Width}×{status.Height} @ {status.Fps} fps",
+            ConnectionState.Connecting => "Velvet – connecting…",
+            ConnectionState.Reconnecting => "Velvet – reconnecting…",
+            _ => "Velvet – not connected",
         };
         if (text.Length > 127) text = text[..127];
         if (text != _lastText)

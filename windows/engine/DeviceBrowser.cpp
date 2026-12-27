@@ -5,8 +5,8 @@
 
 namespace
 {
-    constexpr wchar_t ServiceType[] = L"_iphonewebcam._tcp.local";
-    constexpr wchar_t ServiceSuffix[] = L"._iphonewebcam._tcp.local";
+    constexpr wchar_t ServiceType[] = L"_velvetcam._tcp.local";
+    constexpr wchar_t ServiceSuffix[] = L"._velvetcam._tcp.local";
     constexpr DWORD RebrowseIntervalMs = 30'000;
     constexpr ULONGLONG ExpiryMs = 95'000;
 
@@ -14,7 +14,7 @@ namespace
     // browser is reached through this pointer.
     DeviceBrowser* g_browser = nullptr;
 
-    // "Lev\032iPhone._iphonewebcam._tcp.local" -> "Lev iPhone"
+    // "Lev\032iPhone._velvetcam._tcp.local" -> "Lev iPhone"
     std::wstring DisplayName(const std::wstring& instance)
     {
         std::wstring label = instance;

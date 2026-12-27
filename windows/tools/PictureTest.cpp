@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <vector>
 
-#include "../engine/IPhoneWebcamEngine.h"
+#include "../engine/VelvetEngine.h"
 
 namespace
 {
@@ -48,7 +48,7 @@ namespace
 
 int main()
 {
-    if (FAILED(IPWC_Initialize())) { printf("FAIL IPWC_Initialize\n"); return 1; }
+    if (FAILED(VELVET_Initialize())) { printf("FAIL VELVET_Initialize\n"); return 1; }
 
     SOCKET listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     sockaddr_in address{};
@@ -62,26 +62,28 @@ int main()
         return 1;
     }
 
-    IPWC_Connect(L"", L"127.0.0.1", ntohs(address.sin_port));
+    VELVET_Connect(L"", L"127.0.0.1", ntohs(address.sin_port));
     SOCKET phone = Accept(listener);
     Expect("default format", Read(phone, 6), { 'F', 0x07, 0x80, 0x04, 0x38, 30 });
     Expect("defaults on connect", Read(phone, 7), { 'Q', 0x80, 0xB2, 0x80, 0x80, 0x80, 0x80 });
 
-    IPWC_PICTURE picture{ 2, 75, 1, 100, 1, 2 };
-    IPWC_SetPicture(&picture);
+    Expect("blur off on connect", Read(phone, 2), { 'B', 0x80 });
+
+    VELVET_PICTURE picture{ 2, 75, 1, 100, 1, 2 };
+    VELVET_SetPicture(&picture);
     const Bytes custom{ 'Q', 0x82, 0xCB, 0x81, 0xE5, 0x81, 0x82 };
     Expect("change while streaming", Read(phone, 7), custom);
 
-    IPWC_PICTURE wild{ 9, -5, 7, 500, -1, 40 };
-    IPWC_SetPicture(&wild);
+    VELVET_PICTURE wild{ 9, -5, 7, 500, -1, 40 };
+    VELVET_SetPicture(&wild);
     Expect("out of range is clamped", Read(phone, 7), { 'Q', 0x82, 0x80, 0x81, 0xE5, 0x81, 0x82 });
 
     // Older iPhone apps skip unknown bytes one by one, so the payload must never contain a command.
     bool safe = true;
     for (int v = -1; v <= 100; ++v)
     {
-        IPWC_PICTURE p{ v % 3, v, v & 1, v, v & 1, v % 3 };
-        IPWC_SetPicture(&p);
+        VELVET_PICTURE p{ v % 3, v, v & 1, v, v & 1, v % 3 };
+        VELVET_SetPicture(&p);
         Bytes b = Read(phone, 7);
         if (b.size() != 7 || b[0] != 'Q') { safe = false; break; }
         for (size_t i = 1; i < b.size(); ++i) safe = safe && b[i] >= 0x80;
@@ -89,23 +91,29 @@ int main()
     if (!safe) ++g_failures;
     printf("%s payload is safe for older iPhone apps\n", safe ? "PASS" : "FAIL");
 
-    IPWC_SetOutputFormat(1920, 1080, 60);
+    VELVET_SetOutputFormat(1920, 1080, 60);
     Expect("one size for both", Read(phone, 6), { 'F', 0x07, 0x80, 0x04, 0x38, 60 });
     const Bytes capture4K{ 'F', 0x0F, 0x00, 0x08, 0x70, 30 };
-    IPWC_SetFormats(3840, 2160, 1920, 1080, 30);
+    VELVET_SetFormats(3840, 2160, 1920, 1080, 30);
     Expect("4K capture, 1080p camera", Read(phone, 6), capture4K);
-    bool rejected = IPWC_SetFormats(3840, 2160, 1920, 1080, 60) == E_INVALIDARG; // the iPhone has no 4K60
+    bool rejected = VELVET_SetFormats(3840, 2160, 1920, 1080, 60) == E_INVALIDARG; // the iPhone has no 4K60
     if (!rejected) ++g_failures;
     printf("%s unsupported capture format is rejected\n", rejected ? "PASS" : "FAIL");
 
-    IPWC_SetPicture(&picture);
+    VELVET_SetBackgroundBlur(60);
+    Expect("blur", Read(phone, 2), { 'B', 0xBC });
+    VELVET_SetBackgroundBlur(500);
+    Expect("blur is clamped", Read(phone, 2), { 'B', 0xE4 });
+
+    VELVET_SetPicture(&picture);
     Read(phone, 7);
     closesocket(phone);
     phone = Accept(listener); // the engine reconnects after about 2 seconds
     Expect("4K capture on reconnect", Read(phone, 6), capture4K);
     Expect("sent again on reconnect", Read(phone, 7), custom);
+    Expect("blur on reconnect", Read(phone, 2), { 'B', 0xE4 });
 
-    IPWC_Shutdown();
+    VELVET_Shutdown();
     printf(g_failures ? "%d check(s) failed\n" : "All checks passed\n", g_failures);
     return g_failures ? 1 : 0;
 }

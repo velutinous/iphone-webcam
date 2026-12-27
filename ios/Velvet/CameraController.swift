@@ -27,6 +27,9 @@ final class CameraController: NSObject, ObservableObject {
     private let server = StreamServer()
     private let clientLock = NSLock()
     private var clientConnected = false
+    /// Background blur from the PC app, 0 (off)...100. Guarded by clientLock.
+    private var blurStrength = 0
+    private let backgroundBlur = BackgroundBlur()
     private var configured = false
     private var orientation: AVCaptureVideoOrientation = .landscapeRight
     private var requestedFormat = Format(width: 1920, height: 1080, fps: 30)
@@ -56,6 +59,12 @@ final class CameraController: NSObject, ObservableObject {
         }
         server.onPictureRequested = { [weak self] picture in
             self?.setPicture(picture)
+        }
+        server.onBlurRequested = { [weak self] strength in
+            guard let self else { return }
+            self.clientLock.lock()
+            self.blurStrength = strength
+            self.clientLock.unlock()
         }
         server.onStatusChange = { [weak self] text in
             DispatchQueue.main.async { self?.status = text }
@@ -340,12 +349,16 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         clientLock.lock()
         let shouldEncode = clientConnected
+        let blur = blurStrength
         clientLock.unlock()
-        if shouldEncode {
-            encoder.encode(sampleBuffer)
-            if let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
-                faceDetector.process(pixelBuffer)
-            }
+        guard shouldEncode, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        faceDetector.process(pixelBuffer)
+        var frame = pixelBuffer
+        if blur > 0 {
+            // Never fall back to the sharp frame: the user expects the room to be hidden.
+            guard let blurred = backgroundBlur.apply(to: pixelBuffer, strength: blur) else { return }
+            frame = blurred
         }
+        encoder.encode(frame, at: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
     }
 }

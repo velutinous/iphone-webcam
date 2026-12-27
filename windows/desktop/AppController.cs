@@ -1,15 +1,21 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Windows.Threading;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
 internal sealed record DeviceItem(string Name, string Address, ushort Port)
 {
-    public string Endpoint => $"{Address}:{Port}";
+    /// <summary>The iPhone on the USB cable. Always in the list; the engine knows it by this address.</summary>
+    public static readonly DeviceItem Cable = new("iPhone on the cable", "usb", Engine.DefaultPort);
+
+    public string Endpoint => Address == Cable.Address ? "USB, needs iTunes" : $"{Address}:{Port}";
 }
 
 /// <summary>
@@ -66,6 +72,7 @@ internal sealed class AppController
         ApplyAll();
         if (Settings.ConnectOnStartup && Settings.AutoReconnect && !string.IsNullOrEmpty(Settings.LastAddress))
         {
+            StartAppleServiceIfNeeded(Settings.LastAddress);
             Engine.Connect(Settings.LastDeviceName, Settings.LastAddress, Settings.LastPort);
         }
         Poll();
@@ -94,8 +101,28 @@ internal sealed class AppController
         Settings.LastPort = port;
         Settings.ConnectOnStartup = true;
         Settings.Save();
+        StartAppleServiceIfNeeded(address);
         Engine.Connect(name, address, port);
         Poll();
+    }
+
+    /// <summary>The cable goes through a service that only runs while iTunes does, so open iTunes if it's closed.
+    /// If that fails, the engine's message tells the user to open it.</summary>
+    private static void StartAppleServiceIfNeeded(string address)
+    {
+        const int servicePort = 27015;
+        if (address != DeviceItem.Cable.Address) return;
+        string classic = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "iTunes", "iTunes.exe");
+        try
+        {
+            if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == servicePort)) return;
+            string app = File.Exists(classic) ? classic : @"shell:AppsFolder\AppleInc.iTunes_nzyj5cx40ttqa!iTunes";
+            Process.Start(new ProcessStartInfo(app) { UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+            // iTunes isn't installed.
+        }
     }
 
     /// <summary>Parses "192.168.1.23" or "192.168.1.23:5005" and connects; returns an error message or null.</summary>
@@ -145,6 +172,7 @@ internal sealed class AppController
         Engine.SetHardwareDecode(Settings.HardwareDecode);
         ApplyFormat();
         ApplyPicture();
+        ApplyBlur();
         ApplyEffects();
     }
 
@@ -187,6 +215,39 @@ internal sealed class AppController
     {
         Settings.ResetPicture();
         ApplyPicture();
+    }
+
+    /// <summary>Sends the background blur to the iPhone (now and on every connection) and schedules a save.</summary>
+    public void ApplyBlur()
+    {
+        Engine.SetBackgroundBlur(Settings.BlurBackground ? Math.Clamp(Settings.BlurStrength, 1, 100) : 0);
+        ScheduleSave();
+    }
+
+    /// <summary>Saves the current settings as a look, replacing one with the same name.</summary>
+    public Look SaveLook(string name)
+    {
+        var look = Look.From(name.Trim(), Settings);
+        Settings.Looks.RemoveAll(l => string.Equals(l.Name, look.Name, StringComparison.CurrentCultureIgnoreCase));
+        Settings.Looks.Add(look);
+        Settings.Looks.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+        ScheduleSave();
+        return look;
+    }
+
+    public void DeleteLook(Look look)
+    {
+        Settings.Looks.Remove(look);
+        ScheduleSave();
+    }
+
+    public void ApplyLook(Look look)
+    {
+        look.CopyTo(Settings);
+        Engine.ResetFraming(); // a look doesn't include a "Frame me" crop
+        ApplyPicture();
+        ApplyBlur();
+        ApplyEffects();
     }
 
     /// <summary>On-demand framing: frame the face(s) now and keep that framing (turns auto-framing off).</summary>
@@ -245,7 +306,8 @@ internal sealed class AppController
             .Select(d => new DeviceItem(d.Name, d.Address, d.Port))
             .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        if (!devices.SequenceEqual(Devices)) Devices = devices;
+        var all = devices.Append(DeviceItem.Cable).ToList();
+        if (!all.SequenceEqual(Devices)) Devices = all;
 
         // First run convenience: connect to the first phone that shows up.
         if (Status.State == ConnectionState.Idle && !_userDisconnected &&

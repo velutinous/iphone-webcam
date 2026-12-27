@@ -2,7 +2,7 @@ using System;
 using System.Windows;
 using Wpf.Ui.Controls;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
 public partial class SettingsWindow : FluentWindow
 {

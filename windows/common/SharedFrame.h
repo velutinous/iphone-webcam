@@ -10,11 +10,11 @@
 
 namespace vcam
 {
-    // CLSID of the media source COM object: {6C7E1E8B-3B0F-4C5A-9F1D-2A6B8E4D9C31}
-    inline constexpr CLSID CLSID_IPhoneWebcamSource =
-        { 0x6c7e1e8b, 0x3b0f, 0x4c5a, { 0x9f, 0x1d, 0x2a, 0x6b, 0x8e, 0x4d, 0x9c, 0x31 } };
-    inline constexpr wchar_t CLSID_IPhoneWebcamSourceString[] = L"{6C7E1E8B-3B0F-4C5A-9F1D-2A6B8E4D9C31}";
-    inline constexpr wchar_t FriendlyName[] = L"iPhone Webcam";
+    // CLSID of the media source COM object: {7767DB37-9F73-4744-8BFC-BC4424FC4176}
+    inline constexpr CLSID CLSID_VelvetSource =
+        { 0x7767db37, 0x9f73, 0x4744, { 0x8b, 0xfc, 0xbc, 0x44, 0x24, 0xfc, 0x41, 0x76 } };
+    inline constexpr wchar_t CLSID_VelvetSourceString[] = L"{7767DB37-9F73-4744-8BFC-BC4424FC4176}";
+    inline constexpr wchar_t FriendlyName[] = L"Velvet";
 
     // Shared frame slots are sized for the largest format (4K); the current frame size is in the header.
     inline constexpr uint32_t FrameWidth = 3840;
@@ -42,13 +42,13 @@ namespace vcam
         return false;
     }
 
-    // The chosen format is stored in %ProgramData%\IPhoneWebcam\camera-format.txt ("1920 1080 60"),
+    // The chosen format is stored in %ProgramData%\Velvet\camera-format.txt ("1920 1080 60"),
     // written by the app that registered the camera and read by the media source (Frame Server,
     // LOCAL SERVICE) whenever an app opens the camera.
     inline bool CameraFormatPath(wchar_t (&path)[MAX_PATH], bool createFolder)
     {
         wchar_t folder[MAX_PATH];
-        DWORD length = ExpandEnvironmentStringsW(L"%ProgramData%\\IPhoneWebcam", folder, MAX_PATH);
+        DWORD length = ExpandEnvironmentStringsW(L"%ProgramData%\\Velvet", folder, MAX_PATH);
         if (length == 0 || length > MAX_PATH || folder[0] == L'%') return false;
         if (createFolder)
         {
@@ -98,7 +98,7 @@ namespace vcam
         return ok && written == static_cast<DWORD>(length);
     }
 
-    inline constexpr wchar_t SharedMemoryName[] = L"Global\\IPhoneWebcam_Frames_v5";
+    inline constexpr wchar_t SharedMemoryName[] = L"Global\\Velvet_Frames_v5";
     inline constexpr uint32_t SharedMagic = 0x4D435069; // "iPCM"
 
     inline constexpr LONG64 PackSize(uint32_t width, uint32_t height) { return (LONG64(width) << 32) | height; }

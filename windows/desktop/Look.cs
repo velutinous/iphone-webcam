@@ -1,0 +1,59 @@
+namespace Velvet.Desktop;
+
+/// <summary>A named set of picture, framing, background and retouch settings.
+/// The defaults match <see cref="Settings"/>, so looks saved before an option existed still load.</summary>
+internal sealed class Look
+{
+    public string Name { get; set; } = "";
+    public int PictureQuality { get; set; }
+    public int Brightness { get; set; } = 50;
+    public bool LockBrightness { get; set; }
+    public bool AutoWarmth { get; set; } = true;
+    public int Warmth { get; set; } = 50;
+    public bool LockFocus { get; set; }
+    public int Lens { get; set; }
+    public bool BlurBackground { get; set; }
+    public int BlurStrength { get; set; } = 50;
+    public bool AutoFraming { get; set; }
+    public int Framing { get; set; } = 50;
+    public bool Retouch { get; set; }
+    public int RednessReduction { get; set; } = 50;
+    public int SkinSmoothing { get; set; } = 30;
+
+    public static Look From(string name, Settings s) => new()
+    {
+        Name = name,
+        PictureQuality = s.PictureQuality,
+        Brightness = s.Brightness,
+        LockBrightness = s.LockBrightness,
+        AutoWarmth = s.AutoWarmth,
+        Warmth = s.Warmth,
+        LockFocus = s.LockFocus,
+        Lens = s.Lens,
+        BlurBackground = s.BlurBackground,
+        BlurStrength = s.BlurStrength,
+        AutoFraming = s.AutoFraming,
+        Framing = s.Framing,
+        Retouch = s.IsRetouchOn,
+        RednessReduction = s.RednessReduction,
+        SkinSmoothing = s.SkinSmoothing,
+    };
+
+    public void CopyTo(Settings s)
+    {
+        s.PictureQuality = PictureQuality;
+        s.Brightness = Brightness;
+        s.LockBrightness = LockBrightness;
+        s.AutoWarmth = AutoWarmth;
+        s.Warmth = Warmth;
+        s.LockFocus = LockFocus;
+        s.Lens = Lens;
+        s.BlurBackground = BlurBackground;
+        s.BlurStrength = BlurStrength;
+        s.AutoFraming = AutoFraming;
+        s.Framing = Framing;
+        s.RetouchEnabled = Retouch;
+        s.RednessReduction = RednessReduction;
+        s.SkinSmoothing = SkinSmoothing;
+    }
+}

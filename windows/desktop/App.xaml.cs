@@ -4,15 +4,15 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
 public partial class App : Application
 {
     public const string RepositoryUrl = "https://github.com/velutinous/iphone-webcam";
     public const string ReadmeUrl = RepositoryUrl + "#readme";
 
-    private const string InstanceMutexName = "IPhoneWebcam.Desktop.SingleInstance";
-    private const string ShowEventName = "IPhoneWebcam.Desktop.Show";
+    private const string InstanceMutexName = "Velvet.Desktop.SingleInstance";
+    private const string ShowEventName = "Velvet.Desktop.Show";
 
     private Mutex? _instanceMutex;
     private EventWaitHandle? _showEvent;
@@ -50,7 +50,7 @@ public partial class App : Application
         // and settings, and it doesn't register (or feed) the virtual camera.
         bool dev = e.Args.Any(a => string.Equals(a, "--dev", StringComparison.OrdinalIgnoreCase));
         string suffix = dev ? ".Dev" : "";
-        if (dev) Settings.UseProfile("IPhoneWebcam-Dev");
+        if (dev) Settings.UseProfile("Velvet-Dev");
 
         _instanceMutex = new Mutex(true, InstanceMutexName + suffix, out bool firstInstance);
         if (!firstInstance)
@@ -76,8 +76,8 @@ public partial class App : Application
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
         {
-            MessageBox.Show($"Couldn't start the iPhone Webcam engine (IPhoneWebcamEngine.dll).\n\n{ex.Message}",
-                            "iPhone Webcam", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"Couldn't start the Velvet engine (VelvetEngine.dll).\n\n{ex.Message}",
+                            "Velvet", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
             return;
         }
@@ -106,7 +106,7 @@ public partial class App : Application
         if (dev)
         {
             // UI testing hook: signalling this event opens the tray menu (no input simulation needed).
-            var trayMenuEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "IPhoneWebcam.Desktop.Dev.TrayMenu");
+            var trayMenuEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Velvet.Desktop.Dev.TrayMenu");
             new Thread(() =>
             {
                 while (trayMenuEvent.WaitOne() && !_exiting) Dispatcher.BeginInvoke(() => _tray?.ShowMenu());
@@ -115,7 +115,7 @@ public partial class App : Application
         _controller.Start();
 
         bool startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
-        if (startMinimized) _tray.ShowHint("iPhone Webcam", "Running in the tray. The virtual camera is available.");
+        if (startMinimized) _tray.ShowHint("Velvet", "Running in the tray. The virtual camera is available.");
         else ShowMainWindow();
     }
 
@@ -125,7 +125,7 @@ public partial class App : Application
         if (settings.TrayHintShown) return;
         settings.TrayHintShown = true;
         settings.Save();
-        _tray?.ShowHint("iPhone Webcam is still running",
+        _tray?.ShowHint("Velvet is still running",
                         "The virtual camera stays available. Use the tray icon to open the window or quit, " +
                         "or turn off \"Close to tray\" in Settings.");
     }

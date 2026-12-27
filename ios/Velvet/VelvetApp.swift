@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct IPhoneWebcamApp: App {
+struct VelvetApp: App {
     @StateObject private var camera = CameraController()
     @Environment(\.scenePhase) private var scenePhase
 

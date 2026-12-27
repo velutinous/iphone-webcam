@@ -3,7 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace IPhoneWebcam.Desktop.Pages;
+namespace Velvet.Desktop.Pages;
 
 public partial class GeneralPage : Page
 {
@@ -49,7 +49,7 @@ public partial class GeneralPage : Page
         catch (Exception ex)
         {
             System.Windows.MessageBox.Show(Window.GetWindow(this), $"Couldn't change the startup setting: {ex.Message}",
-                                           "iPhone Webcam", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                           "Velvet", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         StartupSwitch.IsChecked = Autostart.IsEnabled;
     }

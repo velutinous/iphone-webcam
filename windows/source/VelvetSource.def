@@ -1,4 +1,4 @@
-LIBRARY IPhoneWebcamSource
+LIBRARY VelvetSource
 EXPORTS
     DllGetClassObject   PRIVATE
     DllCanUnloadNow     PRIVATE

@@ -1,5 +1,5 @@
 #include "FrameWriter.h"
-#include "IPhoneWebcamEngine.h"
+#include "VelvetEngine.h"
 
 #include <algorithm>
 #include <cstring>
@@ -13,7 +13,7 @@ namespace
 
 FrameWriter::FrameWriter()
     : m_private(vcam::FrameBytes),
-      m_preview(static_cast<size_t>(IPWC_PREVIEW_WIDTH) * IPWC_PREVIEW_HEIGHT * 4)
+      m_preview(static_cast<size_t>(VELVET_PREVIEW_WIDTH) * VELVET_PREVIEW_HEIGHT * 4)
 {
 }
 
@@ -216,7 +216,7 @@ void FrameWriter::ApplyTransform(uint8_t* y, uint8_t* uv)
 
 void FrameWriter::UpdatePreview(const uint8_t* y, const uint8_t* uv)
 {
-    constexpr uint32_t PW = IPWC_PREVIEW_WIDTH, PH = IPWC_PREVIEW_HEIGHT;
+    constexpr uint32_t PW = VELVET_PREVIEW_WIDTH, PH = VELVET_PREVIEW_HEIGHT;
     const uint32_t W = m_width, H = m_height;
 
     std::lock_guard lock(m_previewLock);
@@ -257,8 +257,8 @@ int64_t FrameWriter::CopyPreview(uint8_t* bgra, int32_t stride, int64_t lastFram
 {
     std::lock_guard lock(m_previewLock);
     if (m_previewId == lastFrameId || m_previewId == 0 || !bgra) return 0;
-    const size_t rowBytes = static_cast<size_t>(IPWC_PREVIEW_WIDTH) * 4;
-    for (int32_t y = 0; y < IPWC_PREVIEW_HEIGHT; ++y)
+    const size_t rowBytes = static_cast<size_t>(VELVET_PREVIEW_WIDTH) * 4;
+    for (int32_t y = 0; y < VELVET_PREVIEW_HEIGHT; ++y)
         memcpy(bgra + static_cast<size_t>(y) * stride, m_preview.data() + y * rowBytes, rowBytes);
     return m_previewId;
 }

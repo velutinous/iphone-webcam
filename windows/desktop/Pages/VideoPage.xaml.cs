@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 
-namespace IPhoneWebcam.Desktop.Pages;
+namespace Velvet.Desktop.Pages;
 
 public partial class VideoPage : Page
 {
@@ -50,11 +50,11 @@ public partial class VideoPage : Page
         EngineStatus s = App.Controller.Status;
         (CameraStateText.Text, CameraText.Text) = s.Camera switch
         {
-            CameraState.InUse => ("In use", "“iPhone Webcam” is installed and an app is using it right now."),
-            CameraState.Ready => ("Ready", "“iPhone Webcam” is installed and available to all apps while this app runs."),
+            CameraState.InUse => ("In use", "“Velvet” is installed and an app is using it right now."),
+            CameraState.Ready => ("Ready", "“Velvet” is installed and available to all apps while this app runs."),
             _ => ("Not available", App.Controller.CameraError is { } error
-                ? $"The camera couldn't be registered: {error}. Reinstall iPhone Webcam (Windows 11 is required)."
-                : "The camera couldn't be registered. Reinstall iPhone Webcam (Windows 11 is required)."),
+                ? $"The camera couldn't be registered: {error}. Reinstall Velvet (Windows 11 is required)."
+                : "The camera couldn't be registered. Reinstall Velvet (Windows 11 is required)."),
         };
 
         DecoderText.Text = s.State == ConnectionState.Streaming && !string.IsNullOrEmpty(s.Decoder)

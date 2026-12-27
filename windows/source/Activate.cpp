@@ -96,7 +96,7 @@ namespace
 
     std::wstring ClsidKeyPath()
     {
-        return std::wstring(L"SOFTWARE\\Classes\\CLSID\\") + vcam::CLSID_IPhoneWebcamSourceString;
+        return std::wstring(L"SOFTWARE\\Classes\\CLSID\\") + vcam::CLSID_VelvetSourceString;
     }
 }
 

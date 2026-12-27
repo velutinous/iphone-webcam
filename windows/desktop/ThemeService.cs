@@ -3,7 +3,7 @@ using System.Windows;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
 /// <summary>Applies the app theme ("System", "Light" or "Dark"); "System" follows Windows live.</summary>
 internal static class ThemeService

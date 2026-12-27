@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-namespace IPhoneWebcam.Desktop.Pages;
+namespace Velvet.Desktop.Pages;
 
 public partial class DevicesPage : Page
 {
@@ -33,16 +33,16 @@ public partial class DevicesPage : Page
         CurrentDeviceTitle.Text = active ? phone : "No iPhone connected";
         CurrentDeviceText.Text = s.State switch
         {
-            ConnectionState.Streaming => $"Streaming from {s.Address}",
+            ConnectionState.Streaming => s.Address == DeviceItem.Cable.Address ? "Streaming over the cable" : $"Streaming from {s.Address}",
             ConnectionState.Connecting or ConnectionState.Reconnecting => s.Message,
             _ => "Select an iPhone in the main window, or connect by IP address below.",
         };
         DisconnectButton.IsEnabled = active;
 
-        int count = App.Controller.Devices.Count;
+        int count = App.Controller.Devices.Count - 1; // without the cable, which is always listed
         DiscoveryText.Text = count switch
         {
-            0 => "No iPhones found yet. Open the iPhone Webcam app; both devices must be on the same Wi-Fi.",
+            0 => "No iPhones found yet. Open the Velvet app on the same Wi-Fi, or use the cable.",
             1 => "1 iPhone found on your network.",
             _ => $"{count} iPhones found on your network.",
         };

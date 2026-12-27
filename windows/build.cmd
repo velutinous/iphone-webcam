@@ -1,5 +1,5 @@
 @echo off
-rem Builds iPhone Webcam for Windows.
+rem Builds Velvet for Windows.
 rem   build.cmd [x64|arm64] [version]
 rem Output: build\<arch>\app      everything that gets installed (self-contained desktop app,
 rem                                engine, CLI, virtual camera source DLL)
@@ -41,13 +41,13 @@ where dotnet >nul 2>nul || set "DOTNET=%ProgramFiles%\dotnet\dotnet.exe"
 set DOTNET_CLI_TELEMETRY_OPTOUT=1
 set DOTNET_NOLOGO=1
 if exist "%OUT%\app" rmdir /s /q "%OUT%\app"
-"%DOTNET%" publish desktop\IPhoneWebcam.Desktop.csproj -c Release -r win-%ARCH% --self-contained true ^
+"%DOTNET%" publish desktop\Velvet.Desktop.csproj -c Release -r win-%ARCH% --self-contained true ^
   -p:Version=%VERSION% -o "%OUT%\app" -v quiet || exit /b 1
 
-for %%f in (IPhoneWebcamEngine.dll IPhoneWebcamSource.dll IPhoneWebcamCli.exe) do (
+for %%f in (VelvetEngine.dll VelvetSource.dll VelvetCli.exe) do (
   copy /y "%OUT%\native\%%f" "%OUT%\app\" >nul || exit /b 1
 )
 del /q "%OUT%\app\*.pdb" 2>nul
 
 echo.
-echo Built iPhone Webcam %VERSION% for %ARCH%: %~dp0%OUT%\app
+echo Built Velvet %VERSION% for %ARCH%: %~dp0%OUT%\app

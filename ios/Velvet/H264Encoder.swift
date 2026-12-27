@@ -104,8 +104,7 @@ final class H264Encoder {
     }
 
     /// Must be called from a single (capture) queue.
-    func encode(_ sampleBuffer: CMSampleBuffer) {
-        guard let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+    func encode(_ imageBuffer: CVPixelBuffer, at time: CMTime) {
         let frameWidth = Int32(CVPixelBufferGetWidth(imageBuffer))
         let frameHeight = Int32(CVPixelBufferGetHeight(imageBuffer))
 
@@ -136,7 +135,7 @@ final class H264Encoder {
         VTCompressionSessionEncodeFrame(
             session,
             imageBuffer: imageBuffer,
-            presentationTimeStamp: CMSampleBufferGetPresentationTimeStamp(sampleBuffer),
+            presentationTimeStamp: time,
             duration: .invalid,
             frameProperties: frameProperties,
             infoFlagsOut: nil

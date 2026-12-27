@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
 /// <summary>A camera format the user can choose (what the virtual camera offers, and what the iPhone streams).</summary>
 internal sealed record VideoFormat(string Id, int Width, int Height, int Fps, string Label, string Description)

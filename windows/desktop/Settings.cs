@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
-/// <summary>User settings, stored in %APPDATA%\IPhoneWebcam\settings.json.</summary>
+/// <summary>User settings, stored in %APPDATA%\Velvet\settings.json.</summary>
 internal sealed class Settings
 {
     public string LastDeviceName { get; set; } = "";
@@ -33,6 +34,12 @@ internal sealed class Settings
     public bool LockFocus { get; set; }
     /// <summary>0 = main, 1 = ultra-wide, 2 = telephoto.</summary>
     public int Lens { get; set; }
+    public bool BlurBackground { get; set; }
+    /// <summary>1..100, used when the background blur is on.</summary>
+    public int BlurStrength { get; set; } = 50;
+
+    /// <summary>Saved looks, in alphabetical order.</summary>
+    public List<Look> Looks { get; set; } = new();
 
     /// <summary>Retouch on/off; the strengths below are kept when it's switched off.
     /// Null in settings from version 1.1, where retouch was on whenever a strength was above 0.</summary>
@@ -64,6 +71,10 @@ internal sealed class Settings
     }
 
     private static string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Velvet", "settings.json");
+
+    /// <summary>Settings of iPhone Webcam, the app Velvet is based on; taken over on the first start.</summary>
+    private static readonly string OldFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IPhoneWebcam", "settings.json");
 
     /// <summary>Use a separate settings file (development instances, see App --dev).</summary>
@@ -78,7 +89,18 @@ internal sealed class Settings
         {
             if (File.Exists(FilePath))
             {
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+                return Read(FilePath);
+            }
+            if (File.Exists(OldFilePath))
+            {
+                Settings old = Read(OldFilePath);
+                // The old cable tool listened on this address.
+                if (old.LastAddress == "127.0.0.1")
+                {
+                    old.LastDeviceName = DeviceItem.Cable.Name;
+                    old.LastAddress = DeviceItem.Cable.Address;
+                }
+                return old;
             }
         }
         catch (Exception)
@@ -86,6 +108,14 @@ internal sealed class Settings
             // Corrupt or unreadable settings: start with defaults.
         }
         return new Settings { RetouchEnabled = false };
+    }
+
+    private static Settings Read(string path)
+    {
+        Settings settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? new Settings();
+        settings.Looks ??= new();
+        settings.Looks.RemoveAll(look => string.IsNullOrWhiteSpace(look?.Name));
+        return settings;
     }
 
     public void Save()

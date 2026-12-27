@@ -21,7 +21,7 @@ struct DiscoveredDevice
     ULONGLONG lastSeen = 0;
 };
 
-// Continuously browses for "_iphonewebcam._tcp.local" using Windows' built-in mDNS client.
+// Continuously browses for "_velvetcam._tcp.local" using Windows' built-in mDNS client.
 // Discovery is re-run periodically so phones that vanish without a goodbye are pruned.
 class DeviceBrowser
 {

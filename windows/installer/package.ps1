@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $windowsDir = Resolve-Path (Join-Path $PSScriptRoot '..')
 $appDir = Join-Path $windowsDir "build\$Arch\app"
 $distDir = Join-Path $windowsDir 'build\dist'
-if (-not (Test-Path (Join-Path $appDir 'IPhoneWebcam.exe'))) {
+if (-not (Test-Path (Join-Path $appDir 'Velvet.exe'))) {
     throw "No build found in $appDir. Run: windows\build.cmd $Arch $Version"
 }
 New-Item -ItemType Directory -Force $distDir | Out-Null
@@ -30,17 +30,17 @@ $iscc = @(
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found. Install it with: winget install JRSoftware.InnoSetup' }
 
 & $iscc /Q "/DArch=$Arch" "/DAppVersion=$Version" "/DSourceDir=$appDir" "/DOutputDir=$distDir" "/DRepoUrl=$RepoUrl" `
-    (Join-Path $PSScriptRoot 'IPhoneWebcam.iss')
+    (Join-Path $PSScriptRoot 'Velvet.iss')
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
 # Manual-install .zip: app files + install/uninstall scripts + license.
-$staging = Join-Path $windowsDir "build\$Arch\zip\IPhoneWebcam"
+$staging = Join-Path $windowsDir "build\$Arch\zip\Velvet"
 Remove-Item -Recurse -Force (Split-Path $staging) -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $staging | Out-Null
 Copy-Item "$appDir\*" $staging -Recurse
 Copy-Item (Join-Path $windowsDir 'scripts\install.ps1'), (Join-Path $windowsDir 'scripts\uninstall.ps1') $staging
 Copy-Item (Join-Path $windowsDir '..\LICENSE') $staging
-$zip = Join-Path $distDir "IPhoneWebcam-$Version-$Arch.zip"
+$zip = Join-Path $distDir "Velvet-$Version-$Arch.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue
 Compress-Archive -Path $staging -DestinationPath $zip -CompressionLevel Optimal
 

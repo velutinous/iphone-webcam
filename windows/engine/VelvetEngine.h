@@ -1,0 +1,130 @@
+#pragma once
+
+// C API of VelvetEngine.dll, used by the WPF desktop app (P/Invoke) and the CLI.
+// All functions are thread-safe. Strings are UTF-16.
+
+#include <windows.h>
+#include <stdint.h>
+
+#ifdef VELVET_EXPORTS
+#define VELVET_API extern "C" __declspec(dllexport)
+#else
+#define VELVET_API extern "C" __declspec(dllimport)
+#endif
+
+enum VELVET_STATE : int32_t
+{
+    VELVET_STATE_IDLE = 0,         // no phone selected
+    VELVET_STATE_CONNECTING = 1,
+    VELVET_STATE_STREAMING = 2,
+    VELVET_STATE_RECONNECTING = 3, // connection lost or failed; retrying
+};
+
+enum VELVET_CAMERA : int32_t
+{
+    VELVET_CAMERA_UNAVAILABLE = 0, // not registered (source DLL not installed or not Windows 11)
+    VELVET_CAMERA_READY = 1,       // registered, no app is using it
+    VELVET_CAMERA_IN_USE = 2,      // an app is reading frames
+};
+
+#pragma pack(push, 8)
+struct VELVET_STATUS
+{
+    int32_t state;          // VELVET_STATE
+    int32_t camera;         // VELVET_CAMERA
+    int32_t width;          // decoded stream size
+    int32_t height;
+    int32_t fps;            // decoded frames in the last second
+    int32_t bitrateKbps;    // received bitrate in the last second
+    int32_t hardwareDecode; // 1 when decoding on the GPU
+    int32_t reserved;
+    wchar_t deviceName[128];
+    wchar_t address[64];
+    wchar_t decoder[128];   // GPU adapter name or "CPU (software)"
+    wchar_t message[256];   // human-readable status / last error
+    int32_t faces;            // faces currently detected by the iPhone; -1 if the phone doesn't send face data
+    int32_t effectsAvailable; // 1 when auto-framing and retouching are available (GPU effects pipeline ready)
+    int32_t framing;          // VELVET_FRAMING
+    int32_t reserved2;
+};
+
+enum VELVET_FRAMING : int32_t
+{
+    VELVET_FRAMING_OFF = 0,     // full picture
+    VELVET_FRAMING_FOLLOW = 1,  // auto-framing follows the face(s)
+    VELVET_FRAMING_HOLD = 2,    // framed once on demand, crop is kept
+    VELVET_FRAMING_PENDING = 3, // waiting for a face to frame on demand
+};
+
+struct VELVET_DEVICE
+{
+    wchar_t name[128];      // Bonjour instance name, e.g. "Lev's iPhone"
+    wchar_t address[64];    // IPv4
+    uint16_t port;
+};
+
+// Picture settings applied by the iPhone's camera. Values outside the ranges are clamped.
+struct VELVET_PICTURE
+{
+    int32_t quality;        // 0 = standard, 1 = high, 2 = maximum (more data per frame)
+    int32_t brightness;     // 0..100, 50 = neutral
+    int32_t lockBrightness; // 1 = keep the current exposure
+    int32_t warmth;         // 0 (cool)..100 (warm), negative = automatic
+    int32_t lockFocus;      // 1 = keep the current focus
+    int32_t lens;           // 0 = main, 1 = ultra-wide, 2 = telephoto
+};
+#pragma pack(pop)
+
+constexpr int32_t VELVET_PREVIEW_WIDTH = 960;
+constexpr int32_t VELVET_PREVIEW_HEIGHT = 540;
+
+// Starts Media Foundation, networking and phone discovery. Call once before anything else.
+VELVET_API HRESULT __stdcall VELVET_Initialize();
+// Registers the "Velvet" virtual camera for this session (removed again on shutdown).
+VELVET_API HRESULT __stdcall VELVET_StartVirtualCamera();
+VELVET_API void __stdcall VELVET_Shutdown();
+
+// Connects to a phone. name may be empty; when set, the engine follows the phone if its IP changes.
+// The address "usb" means the iPhone on the USB cable (iTunes has to be running).
+VELVET_API void __stdcall VELVET_Connect(const wchar_t* name, const wchar_t* address, uint16_t port);
+VELVET_API void __stdcall VELVET_Disconnect();
+
+VELVET_API void __stdcall VELVET_SetAutoReconnect(BOOL enabled);
+VELVET_API void __stdcall VELVET_SetHardwareDecode(BOOL enabled); // applies on the next connection
+VELVET_API void __stdcall VELVET_SetTransform(BOOL mirror, BOOL rotate180);
+VELVET_API void __stdcall VELVET_SetPreviewEnabled(BOOL enabled);
+// Auto-framing: smoothly crops/zooms to keep the detected face(s) framed.
+// tightness 0..1: 0 = wide (head and shoulders), 1 = tight (head fills the frame).
+// Also sets the tightness used by VELVET_FrameOnce. Disabling it returns to the full picture.
+VELVET_API void __stdcall VELVET_SetAutoFraming(BOOL enabled, float tightness);
+// On-demand framing: frames the current face(s) once and keeps that crop (stops auto-framing).
+// If no face is visible yet, waits up to 3 seconds for one.
+VELVET_API void __stdcall VELVET_FrameOnce();
+// Back to the full picture (stops auto-framing and on-demand framing).
+VELVET_API void __stdcall VELVET_ResetFraming();
+// Face retouching, each 0..1 (0 = off): reduce redness of the skin, smooth the skin.
+VELVET_API void __stdcall VELVET_SetRetouch(float redness, float smoothing);
+// Format the iPhone streams and the virtual camera offers. Supported: 3840x2160@30, 1920x1080@60/30,
+// 1280x720@60/30. Apps that already use the camera get the new format after reopening it.
+VELVET_API HRESULT __stdcall VELVET_SetOutputFormat(int32_t width, int32_t height, int32_t fps);
+// Same, but the iPhone streams captureWidth x captureHeight and the picture is scaled to width x height
+// for the virtual camera. Both must be supported formats.
+VELVET_API HRESULT __stdcall VELVET_SetFormats(int32_t captureWidth, int32_t captureHeight, int32_t width, int32_t height, int32_t fps);
+
+// Remembered and sent to the iPhone now and on every connection (iPhone app 1.3 and older ignore it).
+VELVET_API void __stdcall VELVET_SetPicture(const VELVET_PICTURE* picture);
+
+// Blurs everything behind the people in the picture, 0 (off)..100. The iPhone does the work.
+// Remembered and sent like the picture settings.
+VELVET_API void __stdcall VELVET_SetBackgroundBlur(int32_t strength);
+
+// Copies up to capacity discovered phones; returns the total number found.
+VELVET_API int32_t __stdcall VELVET_GetDevices(VELVET_DEVICE* devices, int32_t capacity);
+// Clears the device list and restarts discovery.
+VELVET_API void __stdcall VELVET_RefreshDevices();
+
+VELVET_API void __stdcall VELVET_GetStatus(VELVET_STATUS* status);
+
+// Copies the latest preview (VELVET_PREVIEW_WIDTH x VELVET_PREVIEW_HEIGHT, BGRA32) if it is newer
+// than lastFrameId. Returns the id of the copied frame, or 0 if nothing new was copied.
+VELVET_API int64_t __stdcall VELVET_GetPreviewFrame(uint8_t* bgra, int32_t stride, int64_t lastFrameId);

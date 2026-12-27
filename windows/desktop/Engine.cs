@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
 internal enum ConnectionState
 {
@@ -40,7 +40,7 @@ internal struct EngineStatus
     public int Reserved2;
 }
 
-/// <summary>Picture settings applied by the iPhone's camera (IPWC_PICTURE).</summary>
+/// <summary>Picture settings applied by the iPhone's camera (VELVET_PICTURE).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct EnginePicture
 {
@@ -69,70 +69,73 @@ internal struct EngineDevice
     public ushort Port;
 }
 
-/// <summary>P/Invoke bindings for IPhoneWebcamEngine.dll (see windows/engine/IPhoneWebcamEngine.h).</summary>
+/// <summary>P/Invoke bindings for VelvetEngine.dll (see windows/engine/VelvetEngine.h).</summary>
 internal static class Engine
 {
-    private const string Dll = "IPhoneWebcamEngine.dll";
+    private const string Dll = "VelvetEngine.dll";
 
     public const int PreviewWidth = 960;
     public const int PreviewHeight = 540;
     public const ushort DefaultPort = 5005;
 
-    [DllImport(Dll, EntryPoint = "IPWC_Initialize")]
+    [DllImport(Dll, EntryPoint = "VELVET_Initialize")]
     public static extern int Initialize();
 
-    [DllImport(Dll, EntryPoint = "IPWC_StartVirtualCamera")]
+    [DllImport(Dll, EntryPoint = "VELVET_StartVirtualCamera")]
     public static extern int StartVirtualCamera();
 
-    [DllImport(Dll, EntryPoint = "IPWC_Shutdown")]
+    [DllImport(Dll, EntryPoint = "VELVET_Shutdown")]
     public static extern void Shutdown();
 
-    [DllImport(Dll, EntryPoint = "IPWC_Connect", CharSet = CharSet.Unicode)]
+    [DllImport(Dll, EntryPoint = "VELVET_Connect", CharSet = CharSet.Unicode)]
     public static extern void Connect(string name, string address, ushort port);
 
-    [DllImport(Dll, EntryPoint = "IPWC_Disconnect")]
+    [DllImport(Dll, EntryPoint = "VELVET_Disconnect")]
     public static extern void Disconnect();
 
-    [DllImport(Dll, EntryPoint = "IPWC_SetAutoReconnect")]
+    [DllImport(Dll, EntryPoint = "VELVET_SetAutoReconnect")]
     public static extern void SetAutoReconnect([MarshalAs(UnmanagedType.Bool)] bool enabled);
 
-    [DllImport(Dll, EntryPoint = "IPWC_SetHardwareDecode")]
+    [DllImport(Dll, EntryPoint = "VELVET_SetHardwareDecode")]
     public static extern void SetHardwareDecode([MarshalAs(UnmanagedType.Bool)] bool enabled);
 
-    [DllImport(Dll, EntryPoint = "IPWC_SetTransform")]
+    [DllImport(Dll, EntryPoint = "VELVET_SetTransform")]
     public static extern void SetTransform([MarshalAs(UnmanagedType.Bool)] bool mirror, [MarshalAs(UnmanagedType.Bool)] bool rotate180);
 
-    [DllImport(Dll, EntryPoint = "IPWC_SetPreviewEnabled")]
+    [DllImport(Dll, EntryPoint = "VELVET_SetPreviewEnabled")]
     public static extern void SetPreviewEnabled([MarshalAs(UnmanagedType.Bool)] bool enabled);
 
-    [DllImport(Dll, EntryPoint = "IPWC_SetAutoFraming")]
+    [DllImport(Dll, EntryPoint = "VELVET_SetAutoFraming")]
     public static extern void SetAutoFraming([MarshalAs(UnmanagedType.Bool)] bool enabled, float tightness);
 
-    [DllImport(Dll, EntryPoint = "IPWC_FrameOnce")]
+    [DllImport(Dll, EntryPoint = "VELVET_FrameOnce")]
     public static extern void FrameOnce();
 
-    [DllImport(Dll, EntryPoint = "IPWC_ResetFraming")]
+    [DllImport(Dll, EntryPoint = "VELVET_ResetFraming")]
     public static extern void ResetFraming();
 
-    [DllImport(Dll, EntryPoint = "IPWC_SetFormats")]
+    [DllImport(Dll, EntryPoint = "VELVET_SetFormats")]
     public static extern int SetFormats(int captureWidth, int captureHeight, int width, int height, int fps);
 
-    [DllImport(Dll, EntryPoint = "IPWC_SetRetouch")]
+    [DllImport(Dll, EntryPoint = "VELVET_SetRetouch")]
     public static extern void SetRetouch(float redness, float smoothing);
 
-    [DllImport(Dll, EntryPoint = "IPWC_SetPicture")]
+    [DllImport(Dll, EntryPoint = "VELVET_SetPicture")]
     public static extern void SetPicture(in EnginePicture picture);
 
-    [DllImport(Dll, EntryPoint = "IPWC_GetDevices")]
+    [DllImport(Dll, EntryPoint = "VELVET_SetBackgroundBlur")]
+    public static extern void SetBackgroundBlur(int strength);
+
+    [DllImport(Dll, EntryPoint = "VELVET_GetDevices")]
     private static extern int GetDevices([Out] EngineDevice[] devices, int capacity);
 
-    [DllImport(Dll, EntryPoint = "IPWC_RefreshDevices")]
+    [DllImport(Dll, EntryPoint = "VELVET_RefreshDevices")]
     public static extern void RefreshDevices();
 
-    [DllImport(Dll, EntryPoint = "IPWC_GetStatus")]
+    [DllImport(Dll, EntryPoint = "VELVET_GetStatus")]
     private static extern void GetStatus(out EngineStatus status);
 
-    [DllImport(Dll, EntryPoint = "IPWC_GetPreviewFrame")]
+    [DllImport(Dll, EntryPoint = "VELVET_GetPreviewFrame")]
     public static extern long GetPreviewFrame(IntPtr bgra, int stride, long lastFrameId);
 
     public static EngineStatus GetStatus()

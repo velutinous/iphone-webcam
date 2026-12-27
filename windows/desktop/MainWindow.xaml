@@ -1,8 +1,8 @@
-<ui:FluentWindow x:Class="IPhoneWebcam.Desktop.MainWindow"
+<ui:FluentWindow x:Class="Velvet.Desktop.MainWindow"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-                 Title="iPhone Webcam" Width="1280" Height="800" MinWidth="1000" MinHeight="640"
+                 Title="Velvet" Width="1280" Height="800" MinWidth="1000" MinHeight="640"
                  Icon="Assets/AppIcon.ico" WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round"
                  UseLayoutRounding="True">
@@ -19,7 +19,7 @@
             </ui:TitleBar.Icon>
             <ui:TitleBar.Header>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                    <TextBlock Text="iPhone Webcam" FontSize="14" VerticalAlignment="Center" />
+                    <TextBlock Text="Velvet" FontSize="14" VerticalAlignment="Center" />
                     <TextBlock x:Name="VersionText" Margin="8,1,0,0" FontSize="12" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
@@ -125,6 +125,37 @@
 
                         <Border Style="{StaticResource PanelDivider}" />
 
+                        <!-- Saved looks -->
+                        <TextBlock Text="Looks" Style="{StaticResource SectionLabel}" Margin="2,0,0,8" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="LookCombo" AutomationProperties.Name="Looks" DisplayMemberPath="Name"
+                                      SelectionChanged="OnLookSelected"
+                                      ToolTip="Switch picture, background, framing and retouch in one go" />
+                            <TextBlock x:Name="LookPlaceholder" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <ui:Button Grid.Column="1" Margin="6,0,0,0" Padding="9" Icon="{ui:SymbolIcon Save24}"
+                                       ToolTip="Save the current settings as a look" AutomationProperties.Name="Save look" Click="OnSaveLookClick" />
+                            <ui:Button x:Name="DeleteLookButton" Grid.Column="2" Margin="6,0,0,0" Padding="9" Icon="{ui:SymbolIcon Delete24}"
+                                       ToolTip="Delete this look" AutomationProperties.Name="Delete look" Click="OnDeleteLookClick" />
+                        </Grid>
+                        <Grid x:Name="LookNamePanel" Margin="0,8,0,0" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:TextBox x:Name="LookNameBox" PlaceholderText="Name, e.g. Evening" MaxLength="40"
+                                        AutomationProperties.Name="Look name" KeyDown="OnLookNameKeyDown" />
+                            <ui:Button Grid.Column="1" Margin="6,0,0,0" Appearance="Primary" Content="Save"
+                                       AutomationProperties.Name="Save look with this name" Click="OnLookNameSaveClick" />
+                        </Grid>
+
+                        <Border Style="{StaticResource PanelDivider}" />
+
                         <!-- Picture quality (applied by the iPhone's camera) -->
                         <Grid>
                             <TextBlock Text="Picture quality" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="2,0,0,0" />
@@ -173,6 +204,22 @@
                             <TextBlock Text="Lock focus" VerticalAlignment="Center" />
                             <ui:ToggleSwitch x:Name="LockFocusSwitch" HorizontalAlignment="Right" AutomationProperties.Name="Lock focus"
                                              Checked="OnPictureChanged" Unchecked="OnPictureChanged" />
+                        </Grid>
+
+                        <Border Style="{StaticResource PanelDivider}" />
+
+                        <!-- Background (blurred by the iPhone) -->
+                        <TextBlock Text="Background" Style="{StaticResource SectionLabel}" Margin="2,0,0,4" />
+                        <Grid Margin="2,4,0,0" ToolTip="Blur everything behind you, in every app. Your iPhone does the work.">
+                            <TextBlock Text="Blur background" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="BlurSwitch" HorizontalAlignment="Right" AutomationProperties.Name="Blur background"
+                                             Checked="OnBlurChanged" Unchecked="OnBlurChanged" />
+                        </Grid>
+                        <Slider x:Name="BlurSlider" Margin="0,8,0,0" AutomationProperties.Name="Blur strength" Minimum="1" Maximum="100"
+                                SmallChange="2" LargeChange="10" IsMoveToPointEnabled="True" ValueChanged="OnBlurSliderChanged" />
+                        <Grid Margin="2,0,2,0">
+                            <TextBlock Text="Softer" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="Stronger" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </Grid>
 
                         <Border Style="{StaticResource PanelDivider}" />
@@ -288,7 +335,7 @@
                     </Border>
                 </Grid>
                 <TextBlock Grid.Row="2" Margin="2,12,0,0" Style="{StaticResource SecondaryText}" FontSize="13"
-                           Text="Select &quot;iPhone Webcam&quot; as the camera in Zoom, Teams, Google Meet, OBS or any other app." />
+                           Text="Select &quot;Velvet&quot; as the camera in Zoom, Teams, Google Meet, OBS or any other app." />
             </Grid>
 
             <!-- Status panel -->

@@ -373,7 +373,7 @@ int wmain(int argc, wchar_t** argv)
     DWORD computerLength = ARRAYSIZE(computer);
     GetComputerNameW(computer, &computerLength);
     std::wstring host = std::wstring(computer) + L".local";
-    std::wstring instanceName = L"FakePhone._iphonewebcam._tcp.local";
+    std::wstring instanceName = L"FakePhone._velvetcam._tcp.local";
     PDNS_SERVICE_INSTANCE instance = DnsServiceConstructInstance(
         instanceName.c_str(), host.c_str(), nullptr, nullptr, Port, 0, 0, 0, nullptr, nullptr);
     DNS_SERVICE_REGISTER_REQUEST registerRequest{};

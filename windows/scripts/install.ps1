@@ -1,7 +1,7 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-  Installs iPhone Webcam without the setup program (the Setup .exe from the Releases page does the same).
+  Installs Velvet without the setup program (the Setup .exe from the Releases page does the same).
 .DESCRIPTION
   Copies the app to Program Files, registers the virtual-camera source DLL for the Windows Camera
   Frame Server (which runs as LOCAL SERVICE and can only load it from a folder it can read) and adds
@@ -16,7 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if (-not $SourceDir) {
-    if (Test-Path (Join-Path $PSScriptRoot 'IPhoneWebcam.exe')) {
+    if (Test-Path (Join-Path $PSScriptRoot 'Velvet.exe')) {
         $SourceDir = $PSScriptRoot
     } else {
         $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
@@ -24,10 +24,10 @@ if (-not $SourceDir) {
     }
 }
 $SourceDir = (Resolve-Path $SourceDir).Path
-$installDir = Join-Path $env:ProgramFiles 'IPhoneWebcam'
-$shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'iPhone Webcam.lnk'
+$installDir = Join-Path $env:ProgramFiles 'Velvet'
+$shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Velvet.lnk'
 
-foreach ($file in 'IPhoneWebcam.exe', 'IPhoneWebcamEngine.dll', 'IPhoneWebcamSource.dll') {
+foreach ($file in 'Velvet.exe', 'VelvetEngine.dll', 'VelvetSource.dll') {
     if (-not (Test-Path (Join-Path $SourceDir $file))) {
         throw "$file not found in $SourceDir. Run build.cmd first."
     }
@@ -35,14 +35,14 @@ foreach ($file in 'IPhoneWebcam.exe', 'IPhoneWebcamEngine.dll', 'IPhoneWebcamSou
 
 $running = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installDir, 'OrdinalIgnoreCase') }
 if ($running) {
-    throw "iPhone Webcam is running. Exit it from the tray icon menu, then run this script again."
+    throw "Velvet is running. Exit it from the tray icon menu, then run this script again."
 }
 
-$dll = Join-Path $installDir 'IPhoneWebcamSource.dll'
-$newDll = Join-Path $SourceDir 'IPhoneWebcamSource.dll'
+$dll = Join-Path $installDir 'VelvetSource.dll'
+$newDll = Join-Path $SourceDir 'VelvetSource.dll'
 
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
-Get-ChildItem $installDir -Filter 'IPhoneWebcamSource.dll.old-*' -ErrorAction SilentlyContinue |
+Get-ChildItem $installDir -Filter 'VelvetSource.dll.old-*' -ErrorAction SilentlyContinue |
     Remove-Item -Force -ErrorAction SilentlyContinue
 
 if (-not (Test-Path $dll) -or (Get-FileHash $dll).Hash -ne (Get-FileHash $newDll).Hash) {
@@ -56,7 +56,7 @@ if (-not (Test-Path $dll) -or (Get-FileHash $dll).Hash -ne (Get-FileHash $newDll
     }
 }
 
-Get-ChildItem $SourceDir -Exclude 'IPhoneWebcamSource.dll', '*.pdb', 'install.ps1', 'uninstall.ps1' |
+Get-ChildItem $SourceDir -Exclude 'VelvetSource.dll', '*.pdb', 'install.ps1', 'uninstall.ps1' |
     Copy-Item -Destination $installDir -Recurse -Force
 
 $process = Start-Process regsvr32.exe -ArgumentList '/s', "`"$dll`"" -Wait -PassThru
@@ -68,10 +68,10 @@ Stop-Service FrameServer -Force -ErrorAction SilentlyContinue
 
 $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut($shortcut)
-$link.TargetPath = Join-Path $installDir 'IPhoneWebcam.exe'
+$link.TargetPath = Join-Path $installDir 'Velvet.exe'
 $link.WorkingDirectory = $installDir
 $link.Description = 'Use your iPhone as a webcam'
 $link.Save()
 
 Write-Host "Installed to $installDir"
-Write-Host "Start it from the Start menu: iPhone Webcam"
+Write-Host "Start it from the Start menu: Velvet"

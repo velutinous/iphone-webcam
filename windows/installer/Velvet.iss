@@ -1,6 +1,6 @@
-; Inno Setup script for iPhone Webcam (Inno Setup 6.3+).
+; Inno Setup script for Velvet (Inno Setup 6.3+).
 ; Built per architecture by package.ps1:
-;   ISCC.exe /DArch=x64 /DAppVersion=1.2.3 /DSourceDir=..\build\x64\app IPhoneWebcam.iss
+;   ISCC.exe /DArch=x64 /DAppVersion=1.2.3 /DSourceDir=..\build\x64\app Velvet.iss
 
 #ifndef Arch
   #define Arch "x64"
@@ -19,24 +19,24 @@
 #endif
 
 [Setup]
-AppId={{9C4E2B71-5D3A-4F8E-B6A2-1E7D0C9F4A53}
-AppName=iPhone Webcam
+AppId={{E14178AA-EB47-412C-8E41-629623E966E9}
+AppName=Velvet
 AppVersion={#AppVersion}
-AppVerName=iPhone Webcam {#AppVersion}
-AppPublisher=iPhone Webcam contributors
+AppVerName=Velvet {#AppVersion}
+AppPublisher=Velvet contributors
 AppPublisherURL={#RepoUrl}
 AppSupportURL={#RepoUrl}/issues
 AppUpdatesURL={#RepoUrl}/releases
 VersionInfoVersion={#AppVersion}
-DefaultDirName={autopf}\IPhoneWebcam
-DefaultGroupName=iPhone Webcam
+DefaultDirName={autopf}\Velvet
+DefaultGroupName=Velvet
 DisableProgramGroupPage=yes
 LicenseFile=..\..\LICENSE
 OutputDir={#OutputDir}
-OutputBaseFilename=IPhoneWebcam-Setup-{#AppVersion}-{#Arch}
+OutputBaseFilename=Velvet-Setup-{#AppVersion}-{#Arch}
 SetupIconFile=..\desktop\Assets\AppIcon.ico
-UninstallDisplayIcon={app}\IPhoneWebcam.exe
-UninstallDisplayName=iPhone Webcam
+UninstallDisplayIcon={app}\Velvet.exe
+UninstallDisplayName=Velvet
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -53,7 +53,7 @@ ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 #endif
 ; Ask the user to exit the running app (it holds this mutex) before files are replaced.
-AppMutex=IPhoneWebcam.Desktop.SingleInstance
+AppMutex=Velvet.Desktop.SingleInstance
 CloseApplications=yes
 
 [Languages]
@@ -61,26 +61,26 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "Start iPhone Webcam with Windows (in the system tray)"; GroupDescription: "Startup:"; Flags: unchecked
+Name: "autostart"; Description: "Start Velvet with Windows (in the system tray)"; GroupDescription: "Startup:"; Flags: unchecked
 
 [InstallDelete]
 ; Leftovers from updates performed while the Frame Server had the old camera DLL loaded.
-Type: files; Name: "{app}\IPhoneWebcamSource.dll.old-*"
+Type: files; Name: "{app}\VelvetSource.dll.old-*"
 
 [Files]
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "IPhoneWebcamSource.dll,*.pdb,install.ps1,uninstall.ps1"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "VelvetSource.dll,*.pdb,install.ps1,uninstall.ps1"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; regserver runs DllRegisterServer (and DllUnregisterServer on uninstall).
-Source: "{#SourceDir}\IPhoneWebcamSource.dll"; DestDir: "{app}"; Flags: ignoreversion regserver uninsrestartdelete
+Source: "{#SourceDir}\VelvetSource.dll"; DestDir: "{app}"; Flags: ignoreversion regserver uninsrestartdelete
 
 [Icons]
-Name: "{autoprograms}\iPhone Webcam"; Filename: "{app}\IPhoneWebcam.exe"
-Name: "{autodesktop}\iPhone Webcam"; Filename: "{app}\IPhoneWebcam.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Velvet"; Filename: "{app}\Velvet.exe"
+Name: "{autodesktop}\Velvet"; Filename: "{app}\Velvet.exe"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "IPhoneWebcam"; ValueData: """{app}\IPhoneWebcam.exe"" --minimized"; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Velvet"; ValueData: """{app}\Velvet.exe"" --minimized"; Tasks: autostart
 
 [Run]
-Filename: "{app}\IPhoneWebcam.exe"; Description: "{cm:LaunchProgram,iPhone Webcam}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\Velvet.exe"; Description: "{cm:LaunchProgram,Velvet}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
 const
@@ -93,7 +93,7 @@ begin
   Result := '';
   // The Frame Server keeps the camera DLL loaded while (or shortly after) an app uses the camera.
   // A loaded DLL can't be overwritten but can be renamed, so move it aside instead of failing.
-  Dll := ExpandConstant('{app}\IPhoneWebcamSource.dll');
+  Dll := ExpandConstant('{app}\VelvetSource.dll');
   if FileExists(Dll) and not DeleteFile(Dll) then
     RenameFile(Dll, Dll + '.old-' + GetDateTimeString('yyyymmddhhnnss', #0, #0));
 end;
@@ -117,5 +117,5 @@ begin
     Exec(ExpandConstant('{sys}\sc.exe'), 'stop FrameServer', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   // "Start with Windows" may also have been enabled from inside the app.
   if CurUninstallStep = usPostUninstall then
-    RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'IPhoneWebcam');
+    RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'Velvet');
 end;

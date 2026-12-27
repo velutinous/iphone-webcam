@@ -10,7 +10,7 @@ using Wpf.Ui.Controls;
 using MenuItem = System.Windows.Controls.MenuItem;
 using TextBlock = System.Windows.Controls.TextBlock;
 
-namespace IPhoneWebcam.Desktop;
+namespace Velvet.Desktop;
 
 public partial class MainWindow : FluentWindow
 {
@@ -48,12 +48,8 @@ public partial class MainWindow : FluentWindow
         AddStatusTile("camera", SymbolRegular.Video24, "Virtual camera");
         AddStatusTile("faces", SymbolRegular.Person24, "Faces");
 
-        AutoFrameSwitch.IsChecked = Settings.AutoFraming;
-        FramingSlider.Value = Settings.Framing;
-        RetouchSwitch.IsChecked = Settings.IsRetouchOn;
-        RednessSlider.Value = Settings.RednessReduction;
-        SmoothingSlider.Value = Settings.SkinSmoothing;
-        LoadPictureControls();
+        LoadLookControls();
+        ShowLooks(null);
         MirrorToggle.IsChecked = Settings.Mirror;
         RotateToggle.IsChecked = Settings.Rotate180;
         StatusPanel.Visibility = Settings.ShowStatusPanel ? Visibility.Visible : Visibility.Collapsed;
@@ -62,7 +58,7 @@ public partial class MainWindow : FluentWindow
         CameraInfoBar.IsOpen = controller.CameraError != null;
         CameraInfoBar.Message = controller.DevMode
             ? "Development instance (--dev): the virtual camera isn't registered."
-            : "Other apps can't see the iPhone yet. Reinstall iPhone Webcam (Windows 11 is required). " +
+            : "Other apps can't see the iPhone yet. Reinstall Velvet (Windows 11 is required). " +
               $"Details: {controller.CameraError}";
 
         IsVisibleChanged += (_, _) => UpdatePreviewHook();
@@ -226,7 +222,7 @@ public partial class MainWindow : FluentWindow
         UpdateFormatButton(s, streaming);
 
         // Status panel
-        SetStatus("phone", string.IsNullOrEmpty(phone) ? "—" : string.IsNullOrEmpty(s.DeviceName) ? s.Address : $"{s.DeviceName} ({s.Address})");
+        SetStatus("phone", string.IsNullOrEmpty(phone) ? "—" : string.IsNullOrEmpty(s.DeviceName) ? s.Address : $"{s.DeviceName} ({(s.Address == DeviceItem.Cable.Address ? "USB" : s.Address)})");
         SetStatus("resolution", streaming ? $"{s.Width} × {s.Height}" : "—");
         SetStatus("fps", streaming ? $"{s.Fps} fps" : "—");
         SetStatus("bitrate", streaming ? $"{s.BitrateKbps / 1000.0:0.0} Mbit/s" : "—");
@@ -287,7 +283,7 @@ public partial class MainWindow : FluentWindow
                 _ => "No iPhone connected",
             };
             OverlayText.Text = s.State == ConnectionState.Idle
-                ? "Open the iPhone Webcam app on your iPhone. Both devices need to be on the same Wi-Fi."
+                ? "Open the Velvet app on your iPhone. Use the same Wi-Fi, or plug it in and pick the cable from the list."
                 : s.Message;
         }
     }
@@ -312,7 +308,7 @@ public partial class MainWindow : FluentWindow
         {
             _updatingDevices = false;
         }
-        DevicePlaceholder.Text = devices.Count == 0 ? "Searching for iPhones…" : "Select a device…";
+        DevicePlaceholder.Text = "Select a device…";
         DevicePlaceholder.Visibility = DeviceCombo.SelectedItem == null ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -412,6 +408,7 @@ public partial class MainWindow : FluentWindow
     {
         if (_initializing) return;
         Settings.AutoFraming = AutoFrameSwitch.IsChecked == true;
+        LeaveLook();
         UpdateEffectControls();
         _controller.ApplyEffects(); // switching following off returns to the full picture
     }
@@ -420,6 +417,7 @@ public partial class MainWindow : FluentWindow
     {
         if (_initializing) return;
         Settings.Framing = (int)Math.Round(FramingSlider.Value);
+        LeaveLook();
         _controller.ApplyEffects();
         // A framing made with "Frame me" is redone at the new tightness.
         if (_controller.Status.Framing == FramingState.Hold) _controller.FrameOnce();
@@ -433,6 +431,7 @@ public partial class MainWindow : FluentWindow
     {
         if (_initializing) return;
         Settings.RetouchEnabled = RetouchSwitch.IsChecked == true;
+        LeaveLook();
         UpdateEffectControls();
         _controller.ApplyEffects();
     }
@@ -442,8 +441,113 @@ public partial class MainWindow : FluentWindow
         if (_initializing) return;
         Settings.RednessReduction = (int)Math.Round(RednessSlider.Value);
         Settings.SkinSmoothing = (int)Math.Round(SmoothingSlider.Value);
+        LeaveLook();
         UpdateEffectControls();
         _controller.ApplyEffects();
+    }
+
+    // ----- Looks and background --------------------------------------------------------------------
+
+    /// <summary>Shows everything a look contains in the controls.</summary>
+    private void LoadLookControls()
+    {
+        bool wasInitializing = _initializing;
+        _initializing = true;
+        AutoFrameSwitch.IsChecked = Settings.AutoFraming;
+        FramingSlider.Value = Settings.Framing;
+        RetouchSwitch.IsChecked = Settings.IsRetouchOn;
+        RednessSlider.Value = Settings.RednessReduction;
+        SmoothingSlider.Value = Settings.SkinSmoothing;
+        BlurSwitch.IsChecked = Settings.BlurBackground;
+        BlurSlider.Value = Settings.BlurStrength;
+        BlurSlider.IsEnabled = Settings.BlurBackground;
+        LoadPictureControls();
+        _initializing = wasInitializing;
+    }
+
+    /// <summary>Refills the list and selects a look (or none) without applying it.</summary>
+    private void ShowLooks(Look? selected)
+    {
+        bool wasInitializing = _initializing;
+        _initializing = true;
+        LookCombo.ItemsSource = Settings.Looks.ToList();
+        LookCombo.SelectedItem = selected;
+        _initializing = wasInitializing;
+        UpdateLookButtons();
+    }
+
+    private void UpdateLookButtons()
+    {
+        bool any = Settings.Looks.Count > 0;
+        LookCombo.IsEnabled = any;
+        LookPlaceholder.Text = any ? "Choose a look…" : "No saved looks yet";
+        LookPlaceholder.Visibility = LookCombo.SelectedItem == null ? Visibility.Visible : Visibility.Collapsed;
+        DeleteLookButton.IsEnabled = LookCombo.SelectedItem != null;
+    }
+
+    /// <summary>A setting was changed by hand, so the picture no longer matches the chosen look.</summary>
+    private void LeaveLook()
+    {
+        if (LookCombo.SelectedItem != null) ShowLooks(null);
+    }
+
+    private void OnLookSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || LookCombo.SelectedItem is not Look look) return;
+        _controller.ApplyLook(look);
+        LoadLookControls();
+        UpdateEffectControls();
+        UpdateLookButtons();
+    }
+
+    private void OnSaveLookClick(object sender, RoutedEventArgs e)
+    {
+        bool open = LookNamePanel.Visibility != Visibility.Visible;
+        LookNamePanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (!open) return;
+        LookNameBox.Text = (LookCombo.SelectedItem as Look)?.Name ?? "";
+        LookNameBox.Focus();
+        LookNameBox.SelectAll();
+    }
+
+    private void OnLookNameKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter) SaveLook();
+        else if (e.Key == System.Windows.Input.Key.Escape) LookNamePanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnLookNameSaveClick(object sender, RoutedEventArgs e) => SaveLook();
+
+    private void SaveLook()
+    {
+        if (string.IsNullOrWhiteSpace(LookNameBox.Text))
+        {
+            LookNameBox.Focus();
+            return;
+        }
+        ShowLooks(_controller.SaveLook(LookNameBox.Text));
+        LookNamePanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnDeleteLookClick(object sender, RoutedEventArgs e)
+    {
+        if (LookCombo.SelectedItem is not Look look) return;
+        _controller.DeleteLook(look);
+        ShowLooks(null);
+    }
+
+    private void OnBlurChanged(object sender, RoutedEventArgs e) => SaveBlurControls();
+
+    private void OnBlurSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => SaveBlurControls();
+
+    private void SaveBlurControls()
+    {
+        if (_initializing) return;
+        Settings.BlurBackground = BlurSwitch.IsChecked == true;
+        Settings.BlurStrength = (int)Math.Round(BlurSlider.Value);
+        BlurSlider.IsEnabled = Settings.BlurBackground;
+        LeaveLook();
+        _controller.ApplyBlur();
     }
 
     private void LoadPictureControls()
@@ -469,6 +573,7 @@ public partial class MainWindow : FluentWindow
         Settings.Warmth = (int)Math.Round(WarmthSlider.Value);
         Settings.LockFocus = LockFocusSwitch.IsChecked == true;
         WarmthSlider.IsEnabled = !Settings.AutoWarmth;
+        LeaveLook();
         _controller.ApplyPicture();
     }
 
@@ -480,6 +585,7 @@ public partial class MainWindow : FluentWindow
 
     private void OnResetPictureClick(object sender, RoutedEventArgs e)
     {
+        LeaveLook();
         _controller.ResetPicture();
         _initializing = true;
         LoadPictureControls();

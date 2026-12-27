@@ -1,8 +1,8 @@
 # XcodeGen spec. On a Mac:  brew install xcodegen && cd ios && xcodegen
 # Unsigned .ipa for sideloading (what CI does):  ./build-ipa.sh <version> <build>
-name: IPhoneWebcam
+name: Velvet
 options:
-  bundleIdPrefix: io.github.liamniou
+  bundleIdPrefix: io.github.velutinous
   deploymentTarget:
     iOS: "16.0"
 settings:
@@ -11,20 +11,20 @@ settings:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
-  IPhoneWebcam:
+  Velvet:
     type: application
     platform: iOS
     sources:
-      - path: IPhoneWebcam
+      - path: Velvet
         excludes:
           - Info.plist
     settings:
       base:
-        INFOPLIST_FILE: IPhoneWebcam/Info.plist
+        INFOPLIST_FILE: Velvet/Info.plist
         # Must be unique per Apple developer account. If Xcode reports that it's unavailable,
-        # change it to something of your own, e.g. com.yourname.iphonewebcam.
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.liamniou.iphonewebcam
-        PRODUCT_NAME: IPhoneWebcam
+        # change it to something of your own, e.g. com.yourname.velvet.
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.velutinous.velvet
+        PRODUCT_NAME: Velvet
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic

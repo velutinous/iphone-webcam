@@ -10,10 +10,11 @@ import UIKit
 ///   type 2: face detections: UInt8 count, then count x (x, y, w, h) little-endian Float32,
 ///           normalized to the video frame, origin top-left
 /// PC -> iPhone: 'K' requests a keyframe; 'F' + UInt16 BE width + UInt16 BE height + UInt8 fps
-/// selects the capture/stream format; 'Q' + 6 bytes sets the picture settings (see PictureSettings).
+/// selects the capture/stream format; 'Q' + 6 bytes sets the picture settings (see PictureSettings);
+/// 'B' + (0x80 | 0...100) sets the background blur, 0 = off.
 final class StreamServer {
     static let port: NWEndpoint.Port = 5005
-    static let serviceType = "_iphonewebcam._tcp"
+    static let serviceType = "_velvetcam._tcp"
 
     var onStatusChange: ((String) -> Void)?
     var onClientChange: ((Bool) -> Void)?
@@ -22,6 +23,8 @@ final class StreamServer {
     var onFormatRequested: ((Int, Int, Int) -> Void)?
     /// Called on the server queue with the picture settings chosen on the PC.
     var onPictureRequested: ((PictureSettings) -> Void)?
+    /// Called on the server queue with the background blur chosen on the PC, 0 (off)...100.
+    var onBlurRequested: ((Int) -> Void)?
 
     private let queue = DispatchQueue(label: "stream.server")
     private var listener: NWListener?
@@ -124,7 +127,7 @@ final class StreamServer {
     }
 
     /// Commands from the PC: 'K' = keyframe, 'F' + UInt16 BE width + UInt16 BE height + UInt8 fps = format,
-    /// 'Q' + PictureSettings payload = picture settings.
+    /// 'Q' + PictureSettings payload = picture settings, 'B' + (0x80 | 0...100) = background blur.
     private func processCommands() {
         while let first = commandBuffer.first {
             if first == UInt8(ascii: "K") {
@@ -144,6 +147,13 @@ final class StreamServer {
                 commandBuffer.removeFirst(length)
                 if let picture = PictureSettings(payload: payload) {
                     onPictureRequested?(picture)
+                }
+            } else if first == UInt8(ascii: "B") {
+                guard commandBuffer.count >= 2 else { return }
+                let value = [UInt8](commandBuffer.prefix(2))[1]
+                commandBuffer.removeFirst(2)
+                if value & 0x80 != 0, value & 0x7F <= 100 {
+                    onBlurRequested?(Int(value & 0x7F))
                 }
             } else {
                 commandBuffer.removeFirst()
