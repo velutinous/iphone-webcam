@@ -163,7 +163,8 @@ internal sealed class AppController
     }
 
     /// <summary>Also called before the virtual camera is registered, so it starts with the chosen format.</summary>
-    public static void ApplyFormat(VideoFormat format) => Engine.SetOutputFormat(format.Width, format.Height, format.Fps);
+    public static void ApplyFormat(VideoFormat format) =>
+        Engine.SetFormats(format.CaptureWidth, format.CaptureHeight, format.Width, format.Height, format.Fps);
 
     private void ApplyFormat() => ApplyFormat(Format);
 

@@ -114,8 +114,8 @@ internal static class Engine
     [DllImport(Dll, EntryPoint = "IPWC_ResetFraming")]
     public static extern void ResetFraming();
 
-    [DllImport(Dll, EntryPoint = "IPWC_SetOutputFormat")]
-    public static extern int SetOutputFormat(int width, int height, int fps);
+    [DllImport(Dll, EntryPoint = "IPWC_SetFormats")]
+    public static extern int SetFormats(int captureWidth, int captureHeight, int width, int height, int fps);
 
     [DllImport(Dll, EntryPoint = "IPWC_SetRetouch")]
     public static extern void SetRetouch(float redness, float smoothing);

@@ -106,6 +106,9 @@ IPWC_API void __stdcall IPWC_SetRetouch(float redness, float smoothing);
 // Format the iPhone streams and the virtual camera offers. Supported: 3840x2160@30, 1920x1080@60/30,
 // 1280x720@60/30. Apps that already use the camera get the new format after reopening it.
 IPWC_API HRESULT __stdcall IPWC_SetOutputFormat(int32_t width, int32_t height, int32_t fps);
+// Same, but the iPhone streams captureWidth x captureHeight and the picture is scaled to width x height
+// for the virtual camera. Both must be supported formats.
+IPWC_API HRESULT __stdcall IPWC_SetFormats(int32_t captureWidth, int32_t captureHeight, int32_t width, int32_t height, int32_t fps);
 
 // Remembered and sent to the iPhone now and on every connection (iPhone app 1.3 and older ignore it).
 IPWC_API void __stdcall IPWC_SetPicture(const IPWC_PICTURE* picture);

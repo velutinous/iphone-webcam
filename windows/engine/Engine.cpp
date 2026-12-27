@@ -152,7 +152,7 @@ public:
         m_redness = std::clamp(redness, 0.0f, 1.0f);
         m_smoothing = std::clamp(smoothing, 0.0f, 1.0f);
     }
-    HRESULT SetOutputFormat(const vcam::CameraFormat& format);
+    HRESULT SetFormats(const vcam::CameraFormat& capture, const vcam::CameraFormat& output);
     void SetPicture(const IPWC_PICTURE& picture);
 
     int32_t GetDevices(IPWC_DEVICE* devices, int32_t capacity);
@@ -164,9 +164,14 @@ private:
     void WorkerLoop();
     std::wstring Stream(SOCKET s);
     void ResetStatsLocked();
-    vcam::CameraFormat OutputFormat() const
+    static uint64_t Pack(const vcam::CameraFormat& format)
     {
-        uint64_t packed = m_outputFormat;
+        return (uint64_t(format.width) << 32) | (uint64_t(format.height) << 16) | format.fps;
+    }
+    vcam::CameraFormat OutputFormat() const { return Unpack(m_outputFormat); }   // what the virtual camera offers
+    vcam::CameraFormat CaptureFormat() const { return Unpack(m_captureFormat); } // what the iPhone streams
+    static vcam::CameraFormat Unpack(uint64_t packed)
+    {
         return { static_cast<uint32_t>(packed >> 32), static_cast<uint32_t>((packed >> 16) & 0xFFFF), static_cast<uint32_t>(packed & 0xFFFF) };
     }
     static bool SendFormatCommand(SOCKET s, const vcam::CameraFormat& format);
@@ -198,8 +203,8 @@ private:
     std::atomic<float> m_redness{ 0.0f };
     std::atomic<float> m_smoothing{ 0.0f };
     // width << 32 | height << 16 | fps
-    std::atomic<uint64_t> m_outputFormat{ (uint64_t(vcam::DefaultFormat.width) << 32) |
-                                          (uint64_t(vcam::DefaultFormat.height) << 16) | vcam::DefaultFormat.fps };
+    std::atomic<uint64_t> m_outputFormat{ Pack(vcam::DefaultFormat) };
+    std::atomic<uint64_t> m_captureFormat{ Pack(vcam::DefaultFormat) };
 
     IPWC_PICTURE m_picture{ 0, 50, 0, -1, 0, 0 };
 
@@ -327,18 +332,19 @@ bool Engine::SendFormatCommand(SOCKET s, const vcam::CameraFormat& format)
     return send(s, reinterpret_cast<const char*>(command), sizeof(command), 0) == sizeof(command);
 }
 
-HRESULT Engine::SetOutputFormat(const vcam::CameraFormat& format)
+HRESULT Engine::SetFormats(const vcam::CameraFormat& capture, const vcam::CameraFormat& output)
 {
-    if (!vcam::IsSupportedFormat(format)) return E_INVALIDARG;
-    m_outputFormat = (uint64_t(format.width) << 32) | (uint64_t(format.height) << 16) | format.fps;
+    if (!vcam::IsSupportedFormat(capture) || !vcam::IsSupportedFormat(output)) return E_INVALIDARG;
 
     std::lock_guard lock(m_lock);
+    m_captureFormat = Pack(capture);
+    m_outputFormat = Pack(output);
     // Only the process that registered the camera controls its format (not --dev / --no-camera runs).
-    if (m_camera && !vcam::WriteCameraFormat(format))
+    if (m_camera && !vcam::WriteCameraFormat(output))
     {
         OutputDebugStringW(L"IPhoneWebcamEngine: couldn't write the camera format file\n");
     }
-    if (m_socket != INVALID_SOCKET) SendFormatCommand(m_socket, format);
+    if (m_socket != INVALID_SOCKET) SendFormatCommand(m_socket, capture);
     m_cv.notify_all(); // camera maintenance re-registers the camera when it's idle
     return S_OK;
 }
@@ -590,10 +596,10 @@ std::wstring Engine::Stream(SOCKET s)
     vcam::CameraFormat appliedFormat{};
 
     // Tell the phone which format to capture and stream (older iPhone app versions ignore it).
-    SendFormatCommand(s, OutputFormat());
     {
         // Under the lock, so a change made right now can't be overtaken by the older settings.
         std::lock_guard lock(m_lock);
+        SendFormatCommand(s, CaptureFormat());
         SendPictureCommand(s, m_picture);
     }
 
@@ -790,8 +796,14 @@ IPWC_API void __stdcall IPWC_FrameOnce() { TheEngine().FrameOnce(); }
 IPWC_API void __stdcall IPWC_ResetFraming() { TheEngine().ResetFraming(); }
 IPWC_API HRESULT __stdcall IPWC_SetOutputFormat(int32_t width, int32_t height, int32_t fps)
 {
-    if (width <= 0 || height <= 0 || fps <= 0) return E_INVALIDARG;
-    return TheEngine().SetOutputFormat({ static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(fps) });
+    return IPWC_SetFormats(width, height, width, height, fps);
+}
+IPWC_API HRESULT __stdcall IPWC_SetFormats(int32_t captureWidth, int32_t captureHeight, int32_t width, int32_t height, int32_t fps)
+{
+    if (captureWidth <= 0 || captureHeight <= 0 || width <= 0 || height <= 0 || fps <= 0) return E_INVALIDARG;
+    return TheEngine().SetFormats(
+        { static_cast<uint32_t>(captureWidth), static_cast<uint32_t>(captureHeight), static_cast<uint32_t>(fps) },
+        { static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(fps) });
 }
 IPWC_API void __stdcall IPWC_SetRetouch(float redness, float smoothing) { TheEngine().SetRetouch(redness, smoothing); }
 

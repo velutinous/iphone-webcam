@@ -187,6 +187,7 @@ Click the resolution button in the title bar (e.g. **1080p 30FPS**) or use *Sett
 | Format | Wi-Fi bandwidth | Good for |
 |--------|-----------------|----------|
 | 4K · 30 fps | ~30 Mbit/s | Sharpest picture (OBS, recordings) |
+| 4K → 1080p · 30 fps | ~30 Mbit/s | Films in 4K, gives apps 1080p: sharper when zoomed in, for apps that can't use 4K (Discord) |
 | 1080p · 60 fps | ~15 Mbit/s | Smooth motion |
 | **1080p · 30 fps** (default) | ~7.5 Mbit/s | Works with every video app |
 | 720p · 60 fps | ~6.6 Mbit/s | Smooth motion on slower Wi-Fi |

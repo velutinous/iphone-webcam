@@ -1,4 +1,4 @@
-// PictureTest: checks the picture settings command the engine sends, against a local TCP server.
+// PictureTest: checks the format and picture settings commands the engine sends, against a local TCP server.
 // Exit code 0 = all checks passed. Doesn't register the virtual camera.
 
 #include <winsock2.h>
@@ -64,7 +64,7 @@ int main()
 
     IPWC_Connect(L"", L"127.0.0.1", ntohs(address.sin_port));
     SOCKET phone = Accept(listener);
-    Read(phone, 6); // 'F' format command
+    Expect("default format", Read(phone, 6), { 'F', 0x07, 0x80, 0x04, 0x38, 30 });
     Expect("defaults on connect", Read(phone, 7), { 'Q', 0x80, 0xB2, 0x80, 0x80, 0x80, 0x80 });
 
     IPWC_PICTURE picture{ 2, 75, 1, 100, 1, 2 };
@@ -89,11 +89,20 @@ int main()
     if (!safe) ++g_failures;
     printf("%s payload is safe for older iPhone apps\n", safe ? "PASS" : "FAIL");
 
+    IPWC_SetOutputFormat(1920, 1080, 60);
+    Expect("one size for both", Read(phone, 6), { 'F', 0x07, 0x80, 0x04, 0x38, 60 });
+    const Bytes capture4K{ 'F', 0x0F, 0x00, 0x08, 0x70, 30 };
+    IPWC_SetFormats(3840, 2160, 1920, 1080, 30);
+    Expect("4K capture, 1080p camera", Read(phone, 6), capture4K);
+    bool rejected = IPWC_SetFormats(3840, 2160, 1920, 1080, 60) == E_INVALIDARG; // the iPhone has no 4K60
+    if (!rejected) ++g_failures;
+    printf("%s unsupported capture format is rejected\n", rejected ? "PASS" : "FAIL");
+
     IPWC_SetPicture(&picture);
     Read(phone, 7);
     closesocket(phone);
     phone = Accept(listener); // the engine reconnects after about 2 seconds
-    Read(phone, 6);
+    Expect("4K capture on reconnect", Read(phone, 6), capture4K);
     Expect("sent again on reconnect", Read(phone, 7), custom);
 
     IPWC_Shutdown();

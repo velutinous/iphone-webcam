@@ -330,7 +330,7 @@ public partial class MainWindow : FluentWindow
         FormatResolution.Text = format.ShortResolution;
         FormatFps.Text = $"{format.Fps}FPS";
         string tooltip = $"Camera format: {format.Label}. Click to change.";
-        if (streaming && (s.Height != format.Height || s.Fps < format.Fps - 5))
+        if (streaming && (s.Height != format.CaptureHeight || s.Fps < format.Fps - 5))
         {
             tooltip += $"\nThe iPhone currently sends {s.Width}×{s.Height} at {s.Fps} fps " +
                        "(update the iPhone app, or this camera doesn't support the chosen format).";
