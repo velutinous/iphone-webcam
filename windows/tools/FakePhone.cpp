@@ -183,10 +183,10 @@ namespace
     }
 
     // Message type 3, see ios/Velvet/PersonOutline.swift. Goes out right before the frame's video.
-    bool SendOutline(SOCKET s, uint32_t frame)
+    bool SendOutline(SOCKET s, uint32_t frame, bool blurred)
     {
         constexpr int W = 512, H = 288;
-        std::vector<uint8_t> message{ 0, 0, 0, 0, 3, uint8_t(g_blurred ? 1 : 0) };
+        std::vector<uint8_t> message{ 0, 0, 0, 0, 3, uint8_t(blurred ? 1 : 0) };
         if (g_loseOutline && frame / 10 % 4 == 3) message.insert(message.end(), 4, uint8_t(0));
         else
         {
@@ -233,8 +233,9 @@ namespace
         return SendAll(s, header, sizeof(header)) && SendAll(s, data, length);
     }
 
-    // withOutline: per frame, whether the PC wanted outlines when it was captured.
-    bool DrainEncoder(IMFTransform* encoder, SOCKET s, DWORD outputSize, bool providesSamples, const std::vector<bool>& withOutline)
+    struct Captured { bool outline, blurred; }; // what the PC had asked for when a frame was captured
+
+    bool DrainEncoder(IMFTransform* encoder, SOCKET s, DWORD outputSize, bool providesSamples, const std::vector<Captured>& captured)
     {
         for (;;)
         {
@@ -266,7 +267,7 @@ namespace
             LONGLONG time = 0;
             sample->GetSampleTime(&time);
             uint32_t frameIndex = static_cast<uint32_t>((time + 10'000'000 / g_fps / 2) / (10'000'000 / g_fps));
-            bool ok = (frameIndex >= withOutline.size() || !withOutline[frameIndex] || SendOutline(s, frameIndex)) && SendFrame(s, data, length);
+            bool ok = (frameIndex >= captured.size() || !captured[frameIndex].outline || SendOutline(s, frameIndex, captured[frameIndex].blurred)) && SendFrame(s, data, length);
             buffer->Unlock();
             if (!ok) return false;
 
@@ -291,7 +292,7 @@ namespace
             printf("Streaming %ux%u@%u\n", g_width, g_height, g_fps);
 
             std::vector<uint8_t> nv12(g_width * g_height * 3 / 2);
-            std::vector<bool> withOutline;
+            std::vector<Captured> captured;
             LONGLONG time = 0;
             ULONGLONG start = GetTickCount64();
             for (uint32_t frame = 0;; ++frame)
@@ -358,7 +359,7 @@ namespace
                 }
 
                 FillPattern(nv12, frame);
-                withOutline.push_back(g_wantOutline);
+                captured.push_back({ g_wantOutline, g_blurred });
                 ComPtr<IMFMediaBuffer> mediaBuffer;
                 MFCreateMemoryBuffer(static_cast<DWORD>(nv12.size()), &mediaBuffer);
                 BYTE* data = nullptr;
@@ -374,7 +375,7 @@ namespace
                 time += 10'000'000 / g_fps;
 
                 if (FAILED(encoder->ProcessInput(0, sample.Get(), 0))) return;
-                if (!DrainEncoder(encoder.Get(), client, outputSize, providesSamples, withOutline))
+                if (!DrainEncoder(encoder.Get(), client, outputSize, providesSamples, captured))
                 {
                     printf("Receiver disconnected\n");
                     return;
