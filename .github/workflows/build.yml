@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, velvet]
     tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**'] # tags always build
   pull_request:
   workflow_dispatch:
 
