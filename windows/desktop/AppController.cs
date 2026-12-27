@@ -144,6 +144,7 @@ internal sealed class AppController
         Engine.SetAutoReconnect(Settings.AutoReconnect);
         Engine.SetHardwareDecode(Settings.HardwareDecode);
         ApplyFormat();
+        ApplyPicture();
         ApplyEffects();
     }
 
@@ -165,6 +166,27 @@ internal sealed class AppController
     public static void ApplyFormat(VideoFormat format) => Engine.SetOutputFormat(format.Width, format.Height, format.Fps);
 
     private void ApplyFormat() => ApplyFormat(Format);
+
+    /// <summary>Sends the picture settings to the iPhone (now and on every connection) and schedules a save.</summary>
+    public void ApplyPicture()
+    {
+        Engine.SetPicture(new EnginePicture
+        {
+            Quality = Settings.PictureQuality,
+            Brightness = Settings.Brightness,
+            LockBrightness = Settings.LockBrightness ? 1 : 0,
+            Warmth = Settings.AutoWarmth ? -1 : Math.Clamp(Settings.Warmth, 0, 100),
+            LockFocus = Settings.LockFocus ? 1 : 0,
+            Lens = Settings.Lens,
+        });
+        ScheduleSave();
+    }
+
+    public void ResetPicture()
+    {
+        Settings.ResetPicture();
+        ApplyPicture();
+    }
 
     /// <summary>On-demand framing: frame the face(s) now and keep that framing (turns auto-framing off).</summary>
     public void FrameOnce()

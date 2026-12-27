@@ -10,7 +10,7 @@ import UIKit
 ///   type 2: face detections: UInt8 count, then count x (x, y, w, h) little-endian Float32,
 ///           normalized to the video frame, origin top-left
 /// PC -> iPhone: 'K' requests a keyframe; 'F' + UInt16 BE width + UInt16 BE height + UInt8 fps
-/// selects the capture/stream format.
+/// selects the capture/stream format; 'Q' + 6 bytes sets the picture settings (see PictureSettings).
 final class StreamServer {
     static let port: NWEndpoint.Port = 5005
     static let serviceType = "_iphonewebcam._tcp"
@@ -20,6 +20,8 @@ final class StreamServer {
     var onKeyFrameRequested: (() -> Void)?
     /// Called on the server queue with (width, height, fps) requested by the PC.
     var onFormatRequested: ((Int, Int, Int) -> Void)?
+    /// Called on the server queue with the picture settings chosen on the PC.
+    var onPictureRequested: ((PictureSettings) -> Void)?
 
     private let queue = DispatchQueue(label: "stream.server")
     private var listener: NWListener?
@@ -121,7 +123,8 @@ final class StreamServer {
         }
     }
 
-    /// Commands from the PC: 'K' = keyframe, 'F' + UInt16 BE width + UInt16 BE height + UInt8 fps = format.
+    /// Commands from the PC: 'K' = keyframe, 'F' + UInt16 BE width + UInt16 BE height + UInt8 fps = format,
+    /// 'Q' + PictureSettings payload = picture settings.
     private func processCommands() {
         while let first = commandBuffer.first {
             if first == UInt8(ascii: "K") {
@@ -134,6 +137,14 @@ final class StreamServer {
                 let width = Int(bytes[1]) << 8 | Int(bytes[2])
                 let height = Int(bytes[3]) << 8 | Int(bytes[4])
                 onFormatRequested?(width, height, Int(bytes[5]))
+            } else if first == UInt8(ascii: "Q") {
+                let length = 1 + PictureSettings.payloadLength
+                guard commandBuffer.count >= length else { return }
+                let payload = [UInt8](commandBuffer.prefix(length).dropFirst())
+                commandBuffer.removeFirst(length)
+                if let picture = PictureSettings(payload: payload) {
+                    onPictureRequested?(picture)
+                }
             } else {
                 commandBuffer.removeFirst()
             }

@@ -31,6 +31,10 @@ final class CameraController: NSObject, ObservableObject {
     private var orientation: AVCaptureVideoOrientation = .landscapeRight
     private var requestedFormat = Format(width: 1920, height: 1080, fps: 30)
     private var currentDevice: AVCaptureDevice?
+    /// Picture settings from the PC app. Only used on the session queue.
+    private var picture = PictureSettings()
+    /// Cancels a pending exposure/focus lock when the settings change again.
+    private var lockGeneration = 0
 
     override init() {
         super.init()
@@ -49,6 +53,9 @@ final class CameraController: NSObject, ObservableObject {
         }
         server.onFormatRequested = { [weak self] width, height, fps in
             self?.setFormat(width: width, height: height, fps: fps)
+        }
+        server.onPictureRequested = { [weak self] picture in
+            self?.setPicture(picture)
         }
         server.onStatusChange = { [weak self] text in
             DispatchQueue.main.async { self?.status = text }
@@ -134,8 +141,96 @@ final class CameraController: NSObject, ObservableObject {
             self.applyFormat(to: device)
             self.applyOrientation()
             self.session.commitConfiguration()
+            self.applyPicture(to: device)
             self.encoder.requestKeyFrame()
         }
+    }
+
+    /// Applies the picture settings chosen on the PC.
+    func setPicture(_ newPicture: PictureSettings) {
+        sessionQueue.async {
+            let old = self.picture
+            guard newPicture != old else { return }
+            self.picture = newPicture
+            self.encoder.setBitsPerPixel(newPicture.quality.bitsPerPixel)
+            guard self.configured, let device = self.currentDevice else { return }
+
+            if newPicture.lens != old.lens, device.position == .back {
+                self.session.beginConfiguration()
+                _ = self.configureInput(front: false)
+                self.applyOrientation()
+                self.session.commitConfiguration()
+                self.encoder.requestKeyFrame()
+            } else {
+                self.applyPicture(
+                    to: device,
+                    exposure: newPicture.brightness != old.brightness || newPicture.lockBrightness != old.lockBrightness,
+                    focus: newPicture.lockFocus != old.lockFocus)
+            }
+        }
+    }
+
+    /// Sets exposure, colour and focus. Locks are applied after a moment, once the automatic
+    /// exposure and focus have settled on the new values. Must be called on the session queue.
+    private func applyPicture(to device: AVCaptureDevice, exposure: Bool = true, focus: Bool = true) {
+        let picture = self.picture
+        do {
+            try device.lockForConfiguration()
+            if let temperature = picture.temperature, device.isLockingWhiteBalanceWithCustomDeviceGainsSupported {
+                let values = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: temperature, tint: 0)
+                var gains = device.deviceWhiteBalanceGains(for: values)
+                // Gains outside this range raise an exception.
+                let limit = device.maxWhiteBalanceGain
+                gains.redGain = min(max(gains.redGain, 1), limit)
+                gains.greenGain = min(max(gains.greenGain, 1), limit)
+                gains.blueGain = min(max(gains.blueGain, 1), limit)
+                device.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+            } else if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+                device.whiteBalanceMode = .continuousAutoWhiteBalance
+            }
+            if exposure, device.isExposureModeSupported(.continuousAutoExposure) {
+                device.exposureMode = .continuousAutoExposure
+                let bias = min(max(picture.exposureBias, device.minExposureTargetBias), device.maxExposureTargetBias)
+                device.setExposureTargetBias(bias, completionHandler: nil)
+            }
+            if focus, device.isFocusModeSupported(.continuousAutoFocus) {
+                device.focusMode = .continuousAutoFocus
+            }
+            device.unlockForConfiguration()
+        } catch {
+            print("Could not apply picture settings: \(error)")
+        }
+
+        lockGeneration += 1
+        guard picture.lockBrightness || picture.lockFocus else { return }
+        let generation = lockGeneration
+        sessionQueue.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, generation == self.lockGeneration, device === self.currentDevice,
+                  (try? device.lockForConfiguration()) != nil else { return }
+            if picture.lockBrightness, device.isExposureModeSupported(.locked) {
+                device.exposureMode = .locked
+            }
+            if picture.lockFocus, device.isFocusModeSupported(.locked) {
+                device.focusMode = .locked
+            }
+            device.unlockForConfiguration()
+        }
+    }
+
+    /// The chosen lens, or the main one if this iPhone doesn't have it (or for the front camera).
+    private func captureDevice(front: Bool) -> AVCaptureDevice? {
+        if !front {
+            let type: AVCaptureDevice.DeviceType?
+            switch picture.lens {
+            case .main: type = nil
+            case .ultraWide: type = .builtInUltraWideCamera
+            case .telephoto: type = .builtInTelephotoCamera
+            }
+            if let type, let device = AVCaptureDevice.default(type, for: .video, position: .back) {
+                return device
+            }
+        }
+        return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back)
     }
 
     private func configureSession() {
@@ -160,8 +255,7 @@ final class CameraController: NSObject, ObservableObject {
     }
 
     private func configureInput(front: Bool) -> Bool {
-        let position: AVCaptureDevice.Position = front ? .front : .back
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
+        guard let device = captureDevice(front: front),
               let input = try? AVCaptureDeviceInput(device: device) else {
             return false
         }
@@ -174,6 +268,7 @@ final class CameraController: NSObject, ObservableObject {
         session.addInput(input)
         currentDevice = device
         applyFormat(to: device)
+        applyPicture(to: device)
         return true
     }
 
@@ -222,9 +317,6 @@ final class CameraController: NSObject, ObservableObject {
             if supported {
                 device.activeVideoMinFrameDuration = frameDuration
                 device.activeVideoMaxFrameDuration = frameDuration
-            }
-            if device.isFocusModeSupported(.continuousAutoFocus) {
-                device.focusMode = .continuousAutoFocus
             }
             device.unlockForConfiguration()
         } catch {

@@ -22,6 +22,18 @@ internal sealed class Settings
     public int Framing { get; set; } = 50;
     /// <summary>Camera format id, see <see cref="VideoFormat.All"/> (e.g. "1080p30").</summary>
     public string OutputFormat { get; set; } = VideoFormat.Default.Id;
+    /// <summary>0 = standard, 1 = high, 2 = maximum.</summary>
+    public int PictureQuality { get; set; }
+    /// <summary>0..100, 50 = neutral.</summary>
+    public int Brightness { get; set; } = 50;
+    public bool LockBrightness { get; set; }
+    public bool AutoWarmth { get; set; } = true;
+    /// <summary>0 = cool, 100 = warm; used when automatic colour is off.</summary>
+    public int Warmth { get; set; } = 50;
+    public bool LockFocus { get; set; }
+    /// <summary>0 = main, 1 = ultra-wide, 2 = telephoto.</summary>
+    public int Lens { get; set; }
+
     /// <summary>Retouch on/off; the strengths below are kept when it's switched off.
     /// Null in settings from version 1.1, where retouch was on whenever a strength was above 0.</summary>
     public bool? RetouchEnabled { get; set; }
@@ -38,6 +50,18 @@ internal sealed class Settings
 
     [JsonIgnore]
     public bool IsRetouchOn => RetouchEnabled ?? (RednessReduction > 0 || SkinSmoothing > 0);
+
+    public void ResetPicture()
+    {
+        var defaults = new Settings();
+        PictureQuality = defaults.PictureQuality;
+        Brightness = defaults.Brightness;
+        LockBrightness = defaults.LockBrightness;
+        AutoWarmth = defaults.AutoWarmth;
+        Warmth = defaults.Warmth;
+        LockFocus = defaults.LockFocus;
+        Lens = defaults.Lens;
+    }
 
     private static string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IPhoneWebcam", "settings.json");

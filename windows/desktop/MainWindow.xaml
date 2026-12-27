@@ -125,6 +125,58 @@
 
                         <Border Style="{StaticResource PanelDivider}" />
 
+                        <!-- Picture quality (applied by the iPhone's camera) -->
+                        <Grid>
+                            <TextBlock Text="Picture quality" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="2,0,0,0" />
+                            <ui:Button HorizontalAlignment="Right" Icon="{ui:SymbolIcon ArrowReset24}" Content="Reset"
+                                       AutomationProperties.Name="Reset picture quality" Click="OnResetPictureClick"
+                                       ToolTip="Back to the default picture settings" />
+                        </Grid>
+                        <TextBlock Text="Quality" Margin="2,10,0,4" />
+                        <ComboBox x:Name="QualityCombo" AutomationProperties.Name="Quality" SelectionChanged="OnPictureComboChanged"
+                                  ToolTip="Higher quality keeps more detail but sends more data. Use High or Maximum over a USB cable.">
+                            <ComboBoxItem Content="Standard (Wi-Fi)" />
+                            <ComboBoxItem Content="High (cable)" />
+                            <ComboBoxItem Content="Maximum (cable)" />
+                        </ComboBox>
+                        <TextBlock Text="Lens" Margin="2,10,0,4" />
+                        <ComboBox x:Name="LensCombo" AutomationProperties.Name="Lens" SelectionChanged="OnPictureComboChanged"
+                                  ToolTip="Back camera lens. If your iPhone doesn't have the chosen lens, the main one is used.">
+                            <ComboBoxItem Content="Main" />
+                            <ComboBoxItem Content="Ultra-wide" />
+                            <ComboBoxItem Content="Telephoto" />
+                        </ComboBox>
+                        <TextBlock Text="Brightness" Margin="2,12,0,0" />
+                        <Slider x:Name="BrightnessSlider" AutomationProperties.Name="Brightness" Minimum="0" Maximum="100"
+                                SmallChange="2" LargeChange="10" IsMoveToPointEnabled="True" ValueChanged="OnPictureSliderChanged" />
+                        <Grid Margin="2,0,2,0">
+                            <TextBlock Text="Darker" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="Brighter" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <Grid Margin="2,10,0,0" ToolTip="Stop the brightness from shifting when you or the light move">
+                            <TextBlock Text="Lock brightness" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="LockBrightnessSwitch" HorizontalAlignment="Right" AutomationProperties.Name="Lock brightness"
+                                             Checked="OnPictureChanged" Unchecked="OnPictureChanged" />
+                        </Grid>
+                        <Grid Margin="2,10,0,0" ToolTip="Let the iPhone choose the colour balance, or turn off to set it yourself">
+                            <TextBlock Text="Automatic colour" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="AutoWarmthSwitch" HorizontalAlignment="Right" AutomationProperties.Name="Automatic colour"
+                                             Checked="OnPictureChanged" Unchecked="OnPictureChanged" />
+                        </Grid>
+                        <Slider x:Name="WarmthSlider" Margin="0,8,0,0" AutomationProperties.Name="Colour warmth" Minimum="0" Maximum="100"
+                                SmallChange="2" LargeChange="10" IsMoveToPointEnabled="True" ValueChanged="OnPictureSliderChanged" />
+                        <Grid Margin="2,0,2,0">
+                            <TextBlock Text="Cooler" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="Warmer" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <Grid Margin="2,10,0,0" ToolTip="Keep the current focus distance, so the picture does not refocus when you move your hands">
+                            <TextBlock Text="Lock focus" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="LockFocusSwitch" HorizontalAlignment="Right" AutomationProperties.Name="Lock focus"
+                                             Checked="OnPictureChanged" Unchecked="OnPictureChanged" />
+                        </Grid>
+
+                        <Border Style="{StaticResource PanelDivider}" />
+
                         <!-- Framing -->
                         <TextBlock Text="Framing" Style="{StaticResource SectionLabel}" Margin="2,0,0,4" />
                         <Grid Margin="2,4,0,0" ToolTip="Zoom in and smoothly follow your face (or all faces) as you move">

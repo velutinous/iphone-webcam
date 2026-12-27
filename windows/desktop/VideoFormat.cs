@@ -8,7 +8,7 @@ internal sealed record VideoFormat(string Id, int Width, int Height, int Fps, st
 {
     public static readonly IReadOnlyList<VideoFormat> All = new[]
     {
-        new VideoFormat("2160p30", 3840, 2160, 30, "4K · 30 fps", "Sharpest picture; ~30 Mbit/s over Wi-Fi"),
+        new VideoFormat("2160p30", 3840, 2160, 30, "4K · 30 fps", "Sharpest picture; ~30 Mbit/s at Standard quality"),
         new VideoFormat("1080p60", 1920, 1080, 60, "1080p · 60 fps", "Smooth motion; ~15 Mbit/s"),
         new VideoFormat("1080p30", 1920, 1080, 30, "1080p · 30 fps", "Recommended: works with every video app; ~7.5 Mbit/s"),
         new VideoFormat("720p60", 1280, 720, 60, "720p · 60 fps", "Smooth motion on slower Wi-Fi; ~6.6 Mbit/s"),

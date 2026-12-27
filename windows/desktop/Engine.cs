@@ -40,6 +40,19 @@ internal struct EngineStatus
     public int Reserved2;
 }
 
+/// <summary>Picture settings applied by the iPhone's camera (IPWC_PICTURE).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct EnginePicture
+{
+    public int Quality;
+    public int Brightness;
+    public int LockBrightness;
+    /// <summary>0..100, negative = automatic.</summary>
+    public int Warmth;
+    public int LockFocus;
+    public int Lens;
+}
+
 internal enum FramingState
 {
     Off = 0,
@@ -106,6 +119,9 @@ internal static class Engine
 
     [DllImport(Dll, EntryPoint = "IPWC_SetRetouch")]
     public static extern void SetRetouch(float redness, float smoothing);
+
+    [DllImport(Dll, EntryPoint = "IPWC_SetPicture")]
+    public static extern void SetPicture(in EnginePicture picture);
 
     [DllImport(Dll, EntryPoint = "IPWC_GetDevices")]
     private static extern int GetDevices([Out] EngineDevice[] devices, int capacity);

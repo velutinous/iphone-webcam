@@ -27,7 +27,7 @@ every change. The iPhone app parses it and applies it to the encoder and capture
 
 ## Tasks
 
-- [ ] 1. Engine: `IPWC_SetPicture(const IPWC_PICTURE*)`, test `windows/tools/PictureTest.cpp`
+- [x] 1. Engine: `IPWC_SetPicture(const IPWC_PICTURE*)`, test `windows/tools/PictureTest.cpp`
 - [ ] 2. iPhone: `PictureSettings.swift`, `StreamServer.onPictureRequested`,
       `CameraController.setPicture`, `H264Encoder.setBitsPerPixel`
 - [ ] 3. Desktop: settings, `AppController.ApplyPicture/ResetPicture`, "Picture quality" panel

@@ -62,6 +62,17 @@ struct IPWC_DEVICE
     wchar_t address[64];    // IPv4
     uint16_t port;
 };
+
+// Picture settings applied by the iPhone's camera. Values outside the ranges are clamped.
+struct IPWC_PICTURE
+{
+    int32_t quality;        // 0 = standard, 1 = high, 2 = maximum (more data per frame)
+    int32_t brightness;     // 0..100, 50 = neutral
+    int32_t lockBrightness; // 1 = keep the current exposure
+    int32_t warmth;         // 0 (cool)..100 (warm), negative = automatic
+    int32_t lockFocus;      // 1 = keep the current focus
+    int32_t lens;           // 0 = main, 1 = ultra-wide, 2 = telephoto
+};
 #pragma pack(pop)
 
 constexpr int32_t IPWC_PREVIEW_WIDTH = 960;
@@ -95,6 +106,9 @@ IPWC_API void __stdcall IPWC_SetRetouch(float redness, float smoothing);
 // Format the iPhone streams and the virtual camera offers. Supported: 3840x2160@30, 1920x1080@60/30,
 // 1280x720@60/30. Apps that already use the camera get the new format after reopening it.
 IPWC_API HRESULT __stdcall IPWC_SetOutputFormat(int32_t width, int32_t height, int32_t fps);
+
+// Remembered and sent to the iPhone now and on every connection (iPhone app 1.3 and older ignore it).
+IPWC_API void __stdcall IPWC_SetPicture(const IPWC_PICTURE* picture);
 
 // Copies up to capacity discovered phones; returns the total number found.
 IPWC_API int32_t __stdcall IPWC_GetDevices(IPWC_DEVICE* devices, int32_t capacity);

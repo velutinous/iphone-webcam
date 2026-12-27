@@ -53,6 +53,7 @@ public partial class MainWindow : FluentWindow
         RetouchSwitch.IsChecked = Settings.IsRetouchOn;
         RednessSlider.Value = Settings.RednessReduction;
         SmoothingSlider.Value = Settings.SkinSmoothing;
+        LoadPictureControls();
         MirrorToggle.IsChecked = Settings.Mirror;
         RotateToggle.IsChecked = Settings.Rotate180;
         StatusPanel.Visibility = Settings.ShowStatusPanel ? Visibility.Visible : Visibility.Collapsed;
@@ -443,6 +444,46 @@ public partial class MainWindow : FluentWindow
         Settings.SkinSmoothing = (int)Math.Round(SmoothingSlider.Value);
         UpdateEffectControls();
         _controller.ApplyEffects();
+    }
+
+    private void LoadPictureControls()
+    {
+        QualityCombo.SelectedIndex = Math.Clamp(Settings.PictureQuality, 0, QualityCombo.Items.Count - 1);
+        LensCombo.SelectedIndex = Math.Clamp(Settings.Lens, 0, LensCombo.Items.Count - 1);
+        BrightnessSlider.Value = Settings.Brightness;
+        LockBrightnessSwitch.IsChecked = Settings.LockBrightness;
+        AutoWarmthSwitch.IsChecked = Settings.AutoWarmth;
+        WarmthSlider.Value = Settings.Warmth;
+        WarmthSlider.IsEnabled = !Settings.AutoWarmth;
+        LockFocusSwitch.IsChecked = Settings.LockFocus;
+    }
+
+    private void SavePictureControls()
+    {
+        if (_initializing) return;
+        Settings.PictureQuality = QualityCombo.SelectedIndex;
+        Settings.Lens = LensCombo.SelectedIndex;
+        Settings.Brightness = (int)Math.Round(BrightnessSlider.Value);
+        Settings.LockBrightness = LockBrightnessSwitch.IsChecked == true;
+        Settings.AutoWarmth = AutoWarmthSwitch.IsChecked == true;
+        Settings.Warmth = (int)Math.Round(WarmthSlider.Value);
+        Settings.LockFocus = LockFocusSwitch.IsChecked == true;
+        WarmthSlider.IsEnabled = !Settings.AutoWarmth;
+        _controller.ApplyPicture();
+    }
+
+    private void OnPictureChanged(object sender, RoutedEventArgs e) => SavePictureControls();
+
+    private void OnPictureComboChanged(object sender, SelectionChangedEventArgs e) => SavePictureControls();
+
+    private void OnPictureSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => SavePictureControls();
+
+    private void OnResetPictureClick(object sender, RoutedEventArgs e)
+    {
+        _controller.ResetPicture();
+        _initializing = true;
+        LoadPictureControls();
+        _initializing = false;
     }
 
     private void OnTransformChanged(object sender, RoutedEventArgs e)

@@ -153,6 +153,7 @@ public:
         m_smoothing = std::clamp(smoothing, 0.0f, 1.0f);
     }
     HRESULT SetOutputFormat(const vcam::CameraFormat& format);
+    void SetPicture(const IPWC_PICTURE& picture);
 
     int32_t GetDevices(IPWC_DEVICE* devices, int32_t capacity);
     void RefreshDevices() { m_browser.Refresh(); }
@@ -169,6 +170,7 @@ private:
         return { static_cast<uint32_t>(packed >> 32), static_cast<uint32_t>((packed >> 16) & 0xFFFF), static_cast<uint32_t>(packed & 0xFFFF) };
     }
     static bool SendFormatCommand(SOCKET s, const vcam::CameraFormat& format);
+    static bool SendPictureCommand(SOCKET s, const IPWC_PICTURE& picture);
     HRESULT CreateCameraLocked();
     void CameraMaintenanceLoop();
 
@@ -198,6 +200,8 @@ private:
     // width << 32 | height << 16 | fps
     std::atomic<uint64_t> m_outputFormat{ (uint64_t(vcam::DefaultFormat.width) << 32) |
                                           (uint64_t(vcam::DefaultFormat.height) << 16) | vcam::DefaultFormat.fps };
+
+    IPWC_PICTURE m_picture{ 0, 50, 0, -1, 0, 0 };
 
     IPWC_STATE m_state = IPWC_STATE_IDLE;
     std::wstring m_message = L"Not connected";
@@ -337,6 +341,28 @@ HRESULT Engine::SetOutputFormat(const vcam::CameraFormat& format)
     if (m_socket != INVALID_SOCKET) SendFormatCommand(m_socket, format);
     m_cv.notify_all(); // camera maintenance re-registers the camera when it's idle
     return S_OK;
+}
+
+bool Engine::SendPictureCommand(SOCKET s, const IPWC_PICTURE& picture)
+{
+    // 'Q' | quality | brightness | lock brightness | warmth (0 = auto, else value + 1) | lock focus | lens.
+    // The high bit keeps older iPhone apps, which skip unknown bytes one by one, from reading a
+    // value as another command.
+    auto encode = [](int32_t value, int32_t maximum) {
+        return static_cast<uint8_t>(0x80 | std::clamp(value, 0, maximum));
+    };
+    const uint8_t command[7] = {
+        'Q', encode(picture.quality, 2), encode(picture.brightness, 100), encode(picture.lockBrightness != 0, 1),
+        encode(picture.warmth < 0 ? 0 : std::min(picture.warmth, 100) + 1, 101), encode(picture.lockFocus != 0, 1),
+        encode(picture.lens, 2) };
+    return send(s, reinterpret_cast<const char*>(command), sizeof(command), 0) == sizeof(command);
+}
+
+void Engine::SetPicture(const IPWC_PICTURE& picture)
+{
+    std::lock_guard lock(m_lock);
+    m_picture = picture;
+    if (m_socket != INVALID_SOCKET) SendPictureCommand(m_socket, picture);
 }
 
 void Engine::Shutdown()
@@ -565,6 +591,11 @@ std::wstring Engine::Stream(SOCKET s)
 
     // Tell the phone which format to capture and stream (older iPhone app versions ignore it).
     SendFormatCommand(s, OutputFormat());
+    {
+        // Under the lock, so a change made right now can't be overtaken by the older settings.
+        std::lock_guard lock(m_lock);
+        SendPictureCommand(s, m_picture);
+    }
 
     auto writeFallback = [&](const DecodedFrame& frame) {
         if (frame.texture) decoder.ReadBack(frame, [&](const DecodedFrame& cpu) { m_writer.Write(cpu); });
@@ -763,6 +794,11 @@ IPWC_API HRESULT __stdcall IPWC_SetOutputFormat(int32_t width, int32_t height, i
     return TheEngine().SetOutputFormat({ static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(fps) });
 }
 IPWC_API void __stdcall IPWC_SetRetouch(float redness, float smoothing) { TheEngine().SetRetouch(redness, smoothing); }
+
+IPWC_API void __stdcall IPWC_SetPicture(const IPWC_PICTURE* picture)
+{
+    if (picture) TheEngine().SetPicture(*picture);
+}
 
 IPWC_API int32_t __stdcall IPWC_GetDevices(IPWC_DEVICE* devices, int32_t capacity)
 {

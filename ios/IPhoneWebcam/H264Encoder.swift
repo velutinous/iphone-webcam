@@ -12,7 +12,7 @@ final class H264Encoder {
     var onResolutionChange: ((Int32, Int32, Int) -> Void)?
 
     private var fps: Int
-    private let bitsPerPixel: Double
+    private var bitsPerPixel: Double
     private var width: Int32 = 0
     private var height: Int32 = 0
     private var session: VTCompressionSession?
@@ -35,6 +35,15 @@ final class H264Encoder {
         defer { lock.unlock() }
         guard newFps != fps, newFps > 0 else { return }
         fps = newFps
+        invalidateLocked()
+    }
+
+    /// Changes how much data each pixel gets (picture quality); the session is recreated.
+    func setBitsPerPixel(_ newValue: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard newValue != bitsPerPixel, newValue > 0 else { return }
+        bitsPerPixel = newValue
         invalidateLocked()
     }
 

@@ -1,0 +1,102 @@
+// PictureTest: checks the picture settings command the engine sends, against a local TCP server.
+// Exit code 0 = all checks passed. Doesn't register the virtual camera.
+
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+
+#include <cstdio>
+#include <vector>
+
+#include "../engine/IPhoneWebcamEngine.h"
+
+namespace
+{
+    int g_failures = 0;
+
+    using Bytes = std::vector<uint8_t>;
+
+    void Expect(const char* name, const Bytes& actual, const Bytes& expected)
+    {
+        bool ok = actual == expected;
+        if (!ok) ++g_failures;
+        printf("%s %s:", ok ? "PASS" : "FAIL", name);
+        for (uint8_t b : actual) printf(" %02X", b);
+        printf("\n");
+    }
+
+    Bytes Read(SOCKET s, size_t count)
+    {
+        Bytes data;
+        while (data.size() < count)
+        {
+            char b;
+            if (recv(s, &b, 1, 0) != 1) break; // timeout or closed: the comparison fails
+            data.push_back(static_cast<uint8_t>(b));
+        }
+        return data;
+    }
+
+    SOCKET Accept(SOCKET listener)
+    {
+        SOCKET s = accept(listener, nullptr, nullptr);
+        DWORD timeout = 3000;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+        return s;
+    }
+}
+
+int main()
+{
+    if (FAILED(IPWC_Initialize())) { printf("FAIL IPWC_Initialize\n"); return 1; }
+
+    SOCKET listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int length = sizeof(address);
+    if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 || listen(listener, 1) != 0 ||
+        getsockname(listener, reinterpret_cast<sockaddr*>(&address), &length) != 0)
+    {
+        printf("FAIL listen\n");
+        return 1;
+    }
+
+    IPWC_Connect(L"", L"127.0.0.1", ntohs(address.sin_port));
+    SOCKET phone = Accept(listener);
+    Read(phone, 6); // 'F' format command
+    Expect("defaults on connect", Read(phone, 7), { 'Q', 0x80, 0xB2, 0x80, 0x80, 0x80, 0x80 });
+
+    IPWC_PICTURE picture{ 2, 75, 1, 100, 1, 2 };
+    IPWC_SetPicture(&picture);
+    const Bytes custom{ 'Q', 0x82, 0xCB, 0x81, 0xE5, 0x81, 0x82 };
+    Expect("change while streaming", Read(phone, 7), custom);
+
+    IPWC_PICTURE wild{ 9, -5, 7, 500, -1, 40 };
+    IPWC_SetPicture(&wild);
+    Expect("out of range is clamped", Read(phone, 7), { 'Q', 0x82, 0x80, 0x81, 0xE5, 0x81, 0x82 });
+
+    // Older iPhone apps skip unknown bytes one by one, so the payload must never contain a command.
+    bool safe = true;
+    for (int v = -1; v <= 100; ++v)
+    {
+        IPWC_PICTURE p{ v % 3, v, v & 1, v, v & 1, v % 3 };
+        IPWC_SetPicture(&p);
+        Bytes b = Read(phone, 7);
+        if (b.size() != 7 || b[0] != 'Q') { safe = false; break; }
+        for (size_t i = 1; i < b.size(); ++i) safe = safe && b[i] >= 0x80;
+    }
+    if (!safe) ++g_failures;
+    printf("%s payload is safe for older iPhone apps\n", safe ? "PASS" : "FAIL");
+
+    IPWC_SetPicture(&picture);
+    Read(phone, 7);
+    closesocket(phone);
+    phone = Accept(listener); // the engine reconnects after about 2 seconds
+    Read(phone, 6);
+    Expect("sent again on reconnect", Read(phone, 7), custom);
+
+    IPWC_Shutdown();
+    printf(g_failures ? "%d check(s) failed\n" : "All checks passed\n", g_failures);
+    return g_failures ? 1 : 0;
+}

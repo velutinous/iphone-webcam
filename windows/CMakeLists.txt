@@ -47,5 +47,8 @@ target_link_libraries(IPhoneWebcamCli PRIVATE IPhoneWebcamEngine)
 add_executable(FakePhone tools/FakePhone.cpp)
 target_link_libraries(FakePhone PRIVATE mfplat mfuuid wmcodecdspuuid strmiids ws2_32 dnsapi ole32 oleaut32)
 
+add_executable(PictureTest tools/PictureTest.cpp)
+target_link_libraries(PictureTest PRIVATE IPhoneWebcamEngine ws2_32)
+
 add_executable(CaptureTest tools/CaptureTest.cpp)
 target_link_libraries(CaptureTest PRIVATE mfplat mf mfreadwrite mfuuid windowscodecs ole32)
