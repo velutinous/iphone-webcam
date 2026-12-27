@@ -11,7 +11,8 @@ final class CameraController: NSObject, ObservableObject {
     @Published private(set) var resolution = ""
     @Published private(set) var usesCable = false
     @Published private(set) var isBlurring = false
-    @Published private(set) var isReplacingBackground = false
+    /// The PC uses the outline of the people, for a background or the studio light.
+    @Published private(set) var usesStudio = false
     @Published private(set) var isHot = false
     @Published private(set) var cameraDenied = false
 
@@ -35,9 +36,10 @@ final class CameraController: NSObject, ObservableObject {
     /// Background blur from the PC app, 0 (off)...100. Guarded by clientLock.
     private var blurStrength = 0
     private let backgroundBlur = BackgroundBlur()
-    /// The PC puts another background behind the people and needs their outline. Guarded by clientLock.
+    /// The PC puts another background behind the people, or light on them, and needs their outline. Guarded by clientLock.
     private var sendsOutline = false
     private let personOutline = PersonOutline()
+    private let personFinder = PersonFinder()
     /// Until the PC has said whether to blur, no picture is sent: it could show a room that should be
     /// hidden. The time limit is for PC apps that never say. Guarded by clientLock.
     private var backgroundKnown = false
@@ -87,7 +89,7 @@ final class CameraController: NSObject, ObservableObject {
             self.clientLock.lock()
             self.sendsOutline = wanted
             self.clientLock.unlock()
-            DispatchQueue.main.async { self.isReplacingBackground = wanted }
+            DispatchQueue.main.async { self.usesStudio = wanted }
         }
         server.onFocusRequested = { [weak self] distance in
             self?.setFocus(distance: distance)
@@ -111,7 +113,7 @@ final class CameraController: NSObject, ObservableObject {
             self.clientLock.unlock()
             DispatchQueue.main.async {
                 self.isStreaming = connected
-                self.isReplacingBackground = false
+                self.usesStudio = false
             }
         }
         updateThermalState()
@@ -452,11 +454,12 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
         clientLock.unlock()
         guard shouldEncode, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         faceDetector.process(pixelBuffer)
-        let outline = sendsOutline ? personOutline.make(from: pixelBuffer) : nil
+        let mask = sendsOutline || blur > 0 ? personFinder.find(in: pixelBuffer) : nil
+        let outline = sendsOutline ? personOutline.payload(mask: mask, blurred: blur > 0) : nil
         var frame = pixelBuffer
         if blur > 0 {
             // Never fall back to the sharp frame: the user expects the room to be hidden.
-            guard let blurred = backgroundBlur.apply(to: pixelBuffer, strength: blur) else { return }
+            guard let mask, let blurred = backgroundBlur.apply(to: pixelBuffer, mask: mask, strength: blur) else { return }
             frame = blurred
         }
         encoder.encode(frame, at: CMSampleBufferGetPresentationTimeStamp(sampleBuffer), outline: outline)

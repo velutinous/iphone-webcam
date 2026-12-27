@@ -15,6 +15,16 @@ struct NormRect
     float cy() const { return y + h / 2; }
 };
 
+// A soft light that shines on the people only.
+struct LightSettings
+{
+    enum Direction : int { Off = 0, Left = 1, Front = 2, Right = 3 }; // as seen in the finished picture
+    int direction = Off;
+    float strength = 0.6f; // 0..1
+    float warmth = 0;      // -1 (cool)..1 (warm)
+    bool on() const { return direction != Off && strength > 0; }
+};
+
 struct EffectSettings
 {
     bool mirror = false;
@@ -24,6 +34,7 @@ struct EffectSettings
     ColorSettings color;
     std::shared_ptr<const ColorLut> lut; // colour filter, or null
     std::shared_ptr<const BackgroundImage> background; // shown instead of the room, or null
+    LightSettings light;
     bool badge = false;                  // show the "Velvet" badge in a corner
 };
 

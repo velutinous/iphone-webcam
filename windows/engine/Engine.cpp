@@ -176,6 +176,7 @@ public:
     void SetPicture(const VELVET_PICTURE& picture);
     void SetBackgroundBlur(int32_t strength);
     void SetBackground(std::shared_ptr<const BackgroundImage> image);
+    void SetLight(const LightSettings& light);
     bool IsOutlineMissing();
     void SetFocus(int32_t distance);
     bool FocusAt(float x, float y);
@@ -234,10 +235,13 @@ private:
     std::mutex m_colorLock; // m_lut and m_color
     std::shared_ptr<const ColorLut> m_lut;
     ColorSettings m_color;
-    std::shared_ptr<const BackgroundImage> m_background; // under m_colorLock, like the next three
+    void OutlineNeedChanged(bool before);
+    bool NeedsOutline() const { return m_background || m_light.on(); } // under m_colorLock
+    LightSettings m_light;                               // under m_colorLock, like the next four
+    std::shared_ptr<const BackgroundImage> m_background;
     std::shared_ptr<const BackgroundImage> m_leaving;    // still shown until the iPhone's blurred frames arrive
     ULONGLONG m_leavingSince = 0;
-    ULONGLONG m_outlineExpectedSince = 0; // 0: no background, not streaming, or outlines do arrive
+    ULONGLONG m_outlineExpectedSince = 0; // 0: not needed, not streaming, or outlines do arrive
     NormRect m_shownCrop; // part of the iPhone's picture on screen; also under m_colorLock
     // width << 32 | height << 16 | fps
     std::atomic<uint64_t> m_outputFormat{ Pack(vcam::DefaultFormat) };
@@ -412,10 +416,11 @@ bool Engine::SendOutlineCommand(SOCKET s, bool wanted)
 void Engine::SetBackground(std::shared_ptr<const BackgroundImage> image)
 {
     std::lock_guard lock(m_lock);
-    bool was, is = image != nullptr;
+    bool needed;
     {
         std::lock_guard color(m_colorLock);
-        was = m_background != nullptr;
+        const bool was = m_background != nullptr, is = image != nullptr;
+        needed = NeedsOutline();
         // From a background to blur: frames that aren't blurred yet are still on their way.
         if (was && !is && m_blur > 0)
         {
@@ -424,9 +429,32 @@ void Engine::SetBackground(std::shared_ptr<const BackgroundImage> image)
         }
         else if (is || m_blur == 0) m_leaving.reset(); // else keep it: the blur strength may be changing meanwhile
         m_background = std::move(image);
-        if (was != is) m_outlineExpectedSince = is && m_socket != INVALID_SOCKET ? GetTickCount64() : 0;
     }
-    if (was != is && m_socket != INVALID_SOCKET) SendOutlineCommand(m_socket, is);
+    OutlineNeedChanged(needed);
+}
+
+void Engine::SetLight(const LightSettings& light)
+{
+    std::lock_guard lock(m_lock);
+    bool needed;
+    {
+        std::lock_guard color(m_colorLock);
+        needed = NeedsOutline();
+        m_light = light;
+    }
+    OutlineNeedChanged(needed);
+}
+
+// Tells the iPhone when outlines start or stop being needed. Call with m_lock held, but not m_colorLock.
+void Engine::OutlineNeedChanged(bool before)
+{
+    bool now;
+    {
+        std::lock_guard color(m_colorLock);
+        now = NeedsOutline();
+        if (now != before) m_outlineExpectedSince = now && m_socket != INVALID_SOCKET ? GetTickCount64() : 0;
+    }
+    if (now != before && m_socket != INVALID_SOCKET) SendOutlineCommand(m_socket, now);
 }
 
 bool Engine::IsOutlineMissing()
@@ -730,8 +758,8 @@ std::wstring Engine::Stream(SOCKET s)
         SendBlurCommand(s, m_blur);
         SendFocusCommand(s, m_focus);
         std::lock_guard color(m_colorLock);
-        SendOutlineCommand(s, m_background != nullptr);
-        m_outlineExpectedSince = m_background ? GetTickCount64() : 0;
+        SendOutlineCommand(s, NeedsOutline());
+        m_outlineExpectedSince = NeedsOutline() ? GetTickCount64() : 0;
     }
 
     // Outlines wait here for their frame, because the decoder can hold frames back.
@@ -796,7 +824,8 @@ std::wstring Engine::Stream(SOCKET s)
         {
             std::lock_guard lock(m_colorLock);
             if (outline) m_outlineExpectedSince = 0;
-            if (m_leaving && !outline && GetTickCount64() - m_leavingSince > LeaveBackgroundMs) m_leaving.reset();
+            // An outline says whether its frame is blurred. Without outlines, all there is to go by is time.
+            if (m_leaving && (outline ? outline->blurred : GetTickCount64() - m_leavingSince > LeaveBackgroundMs)) m_leaving.reset();
             background = m_background ? m_background : m_leaving;
         }
 
@@ -848,6 +877,7 @@ std::wstring Engine::Stream(SOCKET s)
             std::lock_guard lock(m_colorLock);
             params.effects.lut = m_lut;
             params.effects.color = m_color;
+            params.effects.light = m_light;
             m_shownCrop = params.crop;
         }
         params.faces = predicted;
@@ -1024,6 +1054,10 @@ VELVET_API BOOL __stdcall VELVET_SetBackgroundFile(const wchar_t* path, wchar_t*
 VELVET_API BOOL __stdcall VELVET_CheckBackgroundFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity)
 {
     return LoadBackground(path, error, errorCapacity, false);
+}
+VELVET_API void __stdcall VELVET_SetLight(int32_t direction, float strength, float warmth)
+{
+    TheEngine().SetLight({ std::clamp(direction, 0, 3), std::clamp(strength, 0.0f, 1.0f), std::clamp(warmth, -1.0f, 1.0f) });
 }
 VELVET_API BOOL __stdcall VELVET_IsOutlineMissing() { return TheEngine().IsOutlineMissing(); }
 VELVET_API void __stdcall VELVET_SetFocus(int32_t distance) { TheEngine().SetFocus(distance); }

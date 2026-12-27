@@ -60,11 +60,11 @@ namespace
     {
         auto read = [](std::vector<uint8_t> data, Outline& o) { return ReadOutline(data.data(), data.size(), o); };
         Outline o;
-        Expect("outline", read({ 0, 4, 0, 2, 2, 0, 4, 255 }, o) && o.width == 4 && o.height == 2 && o.pixels == std::vector<uint8_t>({ 0, 0, 0, 255, 255, 255, 255, 255 }));
-        Expect("no outline for this frame", read({ 0, 0, 0, 0 }, o) && o.width == 0 && o.pixels.empty());
+        Expect("outline", read({ 0, 0, 4, 0, 2, 2, 0, 4, 255 }, o) && !o.blurred && o.width == 4 && o.height == 2 && o.pixels == std::vector<uint8_t>({ 0, 0, 0, 255, 255, 255, 255, 255 }));
+        Expect("no outline for this frame", read({ 1, 0, 0, 0, 0 }, o) && o.blurred && o.width == 0 && o.pixels.empty());
         bool refused = true;
-        for (const std::vector<uint8_t>& bad : std::vector<std::vector<uint8_t>>{ {}, { 0, 4, 0 }, { 0, 4, 0, 2 }, { 0, 4, 0, 2, 2, 0 }, { 0, 4, 0, 2, 8, 0 },
-                 { 0, 4, 0, 2, 7, 0, 0, 1 }, { 0, 4, 0, 2, 7 }, { 0, 0, 0, 2, 7, 0 }, { 255, 255, 255, 255, 7, 0 }, { 0, 0, 0, 0, 1, 1 } })
+        for (const std::vector<uint8_t>& bad : std::vector<std::vector<uint8_t>>{ {}, { 0, 0, 4, 0 }, { 0, 0, 4, 0, 2 }, { 0, 0, 4, 0, 2, 2, 0 }, { 0, 0, 4, 0, 2, 8, 0 },
+                 { 0, 0, 4, 0, 2, 7, 0, 0, 1 }, { 0, 0, 4, 0, 2, 7 }, { 0, 0, 0, 0, 2, 7, 0 }, { 0, 255, 255, 255, 255, 7, 0 }, { 0, 0, 0, 0, 0, 1, 1 } })
             refused = refused && !read(bad, o) && o.width == 0 && o.pixels.empty();
         Expect("damaged outlines are refused", refused);
     }
@@ -160,7 +160,43 @@ namespace
         p.effects.background = white;
         Expect("background instead of black bars", run(frame, p, 1920) && row[10] >= 234 && row[700] == 90 && row[1910] >= 234);
 
+        // Studio light: a person in the middle, the room untouched.
+        frame = frameOf(1920, 1080, 1920);
+        for (int y = 0; y < 1080; ++y) for (int x = 0; x < 1920; ++x) if (x < 640 || x >= 1280) data[size_t(y) * 1920 + x] = 60;
+        Outline middle = half;
+        for (int i = 0; i < 512 * 288; ++i) middle.pixels[i] = i % 512 >= 171 && i % 512 < 341 ? 255 : 0;
+        FrameParams l;
+        l.hasFaceInfo = true;
+        l.outline = &middle;
+        l.effects.light.strength = 0.8f;
+        auto lit = [&](int direction) { l.effects.light.direction = direction; return run(frame, l, 1920) && row[100] == 60 && row[1800] == 60; };
+        Expect("no light: nothing changes", lit(0) && row[700] == 90 && row[1220] == 90);
+        Expect("light from the left", lit(1) && row[700] > 110 && row[700] > row[1220] + 25);
+        Expect("light from the right", lit(3) && row[1220] > 110 && row[1220] > row[700] + 25);
+        Expect("light from the front", lit(2) && row[960] > 110 && std::abs(row[700] - row[1220]) <= 3);
+        l.faces = { { 0.42f, 0.35f, 0.16f, 0.25f } };
+        Expect("light on a face", lit(1) && row[840] > row[1080] + 25);
+        l.effects.mirror = true;
+        Expect("left stays left when mirrored", lit(1) && row[840] > row[1080] + 25);
+        l.effects.rotate180 = true;
+        Expect("and when turned too", lit(1) && row[840] > row[1080] + 25);
+        l.effects.mirror = false;
+        Expect("and when only turned", lit(1) && row[840] > row[1080] + 25);
+        l.effects.rotate180 = false;
+        lit(1);
+        const int before = row[840];
+        l.outline = &none;
+        Expect("a missed outline doesn't blink", lit(1) && std::abs(row[840] - before) <= 2);
+        for (int i = 0; i < 20; ++i) lit(1);
+        Expect("but the light goes out in the end", row[840] == 90);
+        l.outline = &middle;
+        l.effects.background = black;
+        Expect("light and background together", run(frame, l, 1920) && row[840] > 110 && row[100] <= 17);
+
         frame = frameOf(3840, 2160, 1920);
+        p.effects.light = { LightSettings::Left, 0.8f, 0.5f };
+        p.faces = { { 0.4f, 0.3f, 0.2f, 0.3f } };
+        p.effects.smoothing = p.effects.redness = 0.5f;
         effects.SetOutputSize(3840, 2160);
         p.effects.background = background::Scene(3);
         p.effects.badge = true;
@@ -267,6 +303,12 @@ namespace
         VELVET_SetFormats(3840, 2160, 1920, 1080, 30);
         w = Look(4000, last);
         Expect("room hidden while the format changes", w.frames > 20 && w.worst < Allowed);
+        VELVET_SetLight(1, 0.0001f, 0); // practically invisible, but outlines keep coming during blur too
+        VELVET_SetBackgroundBlur(50);
+        VELVET_SetBackground(0);
+        w = Look(2500, last);
+        Expect("room hidden on the way to blur with the light on", w.frames > 20 && w.worst < Allowed);
+        VELVET_SetLight(0, 0, 0);
         DeleteFileW(green.c_str());
     }
 }

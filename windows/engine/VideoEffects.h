@@ -31,6 +31,7 @@ private:
     HRESULT EnsureBadge();
     HRESULT EnsureBackground(const std::shared_ptr<const BackgroundImage>& image);
     HRESULT UploadOutline(const Outline& outline);
+    HRESULT UploadShape(const Outline& outline);
     HRESULT EnsureLut(const std::shared_ptr<const ColorLut>& lut);
 
     GpuDevice* m_gpu = nullptr;
@@ -57,6 +58,11 @@ private:
     UINT m_outlineW = 0, m_outlineH = 0;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_outline;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_outlineView;
+    int m_missedOutlines = 0; // in a row, while the light is on
+    std::vector<NormRect> m_lightFaces; // the faces, following smoothly so that the light doesn't tremble
+    std::vector<float> m_shape; // the outline as soft hills, so that light can fall on them; follows it smoothly
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_shapeTexture;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_shapeView;
 
     UINT m_badgeFor = 0; // output height m_badgeView was drawn for
     UINT m_badgeW = 0, m_badgeH = 0;

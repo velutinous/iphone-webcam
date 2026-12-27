@@ -149,7 +149,11 @@ VELVET_API BOOL __stdcall VELVET_SetBackground(int32_t id);
 VELVET_API BOOL __stdcall VELVET_SetBackgroundFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity);
 // Checks a picture file without using it.
 VELVET_API BOOL __stdcall VELVET_CheckBackgroundFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity);
-// TRUE when a background is on, but the iPhone app is too old to say where the people are.
+// Studio light on the people only. direction as seen in the finished picture: 0 = off, 1 = from the left,
+// 2 = from the front, 3 = from the right; strength 0..1; warmth -1 (cool)..1 (warm). Needs the outline
+// from the iPhone, like a background.
+VELVET_API void __stdcall VELVET_SetLight(int32_t direction, float strength, float warmth);
+// TRUE when a background or the light is on, but the iPhone app is too old to say where the people are.
 VELVET_API BOOL __stdcall VELVET_IsOutlineMissing();
 
 // Copies up to capacity discovered phones; returns the total number found.

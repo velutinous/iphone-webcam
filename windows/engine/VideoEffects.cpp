@@ -12,6 +12,7 @@ using Microsoft::WRL::ComPtr;
 namespace
 {
     constexpr int MaxFaces = 4;
+    constexpr UINT ShapeWidth = 96, ShapeHeight = 54;
 
     // Must match the cbuffer layout in the shader (HLSL packs into 16-byte registers).
     struct alignas(16) Constants
@@ -40,8 +41,13 @@ namespace
         float hasOutline;      // 0: nobody is known to be in this frame, so the background covers all of it
         float backgroundLod;   // detail level that fits the output size
         float pad3[3];
+        float lightDirection[3]; // towards the light in the input picture: right, down, towards the viewer
+        float lightStrength;     // 0: no light
+        float lightColor[3];
+        float lightFaceCount;
+        float lightFaces[MaxFaces][4]; // heads: centre x, y and radii x, y (normalized input coordinates)
     };
-    static_assert(sizeof(Constants) == 224);
+    static_assert(sizeof(Constants) == 320);
 
     const char ShaderSource[] = R"hlsl(
 Texture2D<float>  InY  : register(t0);
@@ -50,6 +56,7 @@ Texture3D<float4> Lut  : register(t2);
 Texture2D<float4> BadgeImage : register(t3); // premultiplied alpha
 Texture2D<float4> Background : register(t4);
 Texture2D<float>  Outline : register(t5);    // covers the whole input picture
+Texture2D<float>  Shape : register(t6);      // same area: how far the people stand out, very smooth
 SamplerState Linear    : register(s0);
 
 cbuffer Params : register(b0)
@@ -78,6 +85,11 @@ cbuffer Params : register(b0)
     float  HasOutline;
     float  BackgroundLod;
     float3 Pad3;
+    float3 LightDirection;
+    float  LightStrength;
+    float3 LightColor;
+    float  LightFaceCount;
+    float4 LightFaces[4];
 };
 
 // Keep samples inside the visible picture: decoded textures can have padding rows (e.g. 1088 for
@@ -196,6 +208,40 @@ float PersonAt(float2 p)
     return smoothstep(0.35, 0.9, m);
 }
 
+// Shines the studio light on a pixel (Y, Cb, Cr) of a person. The slopes of the shape say which way
+// the skin or clothes face. White stays white and black stays black, so nothing burns out.
+float3 Relight(float3 yuv, float2 p, float person)
+{
+    if (LightStrength <= 0 || person <= 0) return yuv;
+    const float2 cell = float2(1.0 / 96, 1.0 / 54) * 1.5;
+    float2 slope = float2(Shape.SampleLevel(Linear, p + float2(cell.x, 0), 0) - Shape.SampleLevel(Linear, p - float2(cell.x, 0), 0),
+                          Shape.SampleLevel(Linear, p + float2(0, cell.y), 0) - Shape.SampleLevel(Linear, p - float2(0, cell.y), 0));
+    float3 normal = normalize(float3(-slope * 8.0, 1));
+    // The outline is flat across the middle of a face, so faces are treated as balls.
+    for (int i = 0; i < (int)LightFaceCount; i++)
+    {
+        float2 d = (p - LightFaces[i].xy) / LightFaces[i].zw;
+        float r = length(d);
+        float2 side = d * min(1, 0.92 / max(r, 0.001));
+        float3 ball = float3(side, sqrt(1 - dot(side, side)));
+        normal = normalize(lerp(normal, ball, 1 - smoothstep(0.7, 1.6, r)));
+    }
+    float lit = saturate((dot(normal, LightDirection) + 0.2) / 1.2);
+    lit *= lit;
+
+    float y = (yuv.x * 255 - 16) / 219;
+    float cb = (yuv.y * 255 - 128) / 224, cr = (yuv.z * 255 - 128) / 224;
+    float3 c = saturate(float3(y + 1.5748 * cr, y - 0.187324 * cb - 0.468124 * cr, y + 1.8556 * cb));
+    float3 linearColor = c * c;
+    float3 gain = LightStrength * 3.4 * lit * LightColor;
+    float3 bright = linearColor * (1 + gain) / (1 + gain * linearColor);
+    bright *= 1 - 0.45 * LightStrength * (1 - lit) * (1 - lit); // a little deeper on the side away from the light
+    c = lerp(c, sqrt(bright), person);
+
+    float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+    return float3(luma * 219 + 16, float2((c.b - luma) / 1.8556, (c.r - luma) / 1.5748) * 224 + 128) / 255;
+}
+
 // The background is placed in the output, so mirroring and zooming don't change it.
 float3 BackgroundAt(float2 outUV, float extraLod)
 {
@@ -254,8 +300,11 @@ float PictureY(VSOut i)
             y = lerp(y, sum / weight, saturate(mask));
         }
     }
-    y = lerp(behind.x, y, person);
-    if (GradeOn > 0.5) y = (dot(Grade(y, lerp(behind.yz, Chroma(p), person), p), float3(0.2126, 0.7152, 0.0722)) * 219 + 16) / 255;
+    float3 yuv = float3(y, GradeOn > 0.5 || LightStrength > 0 ? Chroma(p) : float2(0.5, 0.5));
+    if (LightStrength > 0) yuv = Relight(yuv, p, BackgroundOn > 0.5 ? 1 : PersonAt(p));
+    yuv = lerp(behind, yuv, person);
+    y = yuv.x;
+    if (GradeOn > 0.5) y = (dot(Grade(y, yuv.yz, p), float3(0.2126, 0.7152, 0.0722)) * 219 + 16) / 255;
     return y;
 }
 
@@ -278,11 +327,14 @@ float2 PictureUV(VSOut i)
         person = inside ? PersonAt(p) : 0;
         behind = BackgroundAt(i.uv, 1);
     }
-    float2 cbcr = lerp(behind.yz, Chroma(p), person);
+    float3 yuv = float3(0, Chroma(p));
+    if (GradeOn > 0.5 || LightStrength > 0) yuv.x = InY.SampleLevel(Linear, ClampY(p * UVScale), 0);
+    if (LightStrength > 0) yuv = Relight(yuv, p, BackgroundOn > 0.5 ? 1 : PersonAt(p));
+    yuv = lerp(behind, yuv, person);
+    float2 cbcr = yuv.yz;
     if (GradeOn > 0.5)
     {
-        float luma = lerp(behind.x, InY.SampleLevel(Linear, ClampY(p * UVScale), 0), person);
-        float3 c = Grade(luma, cbcr, p);
+        float3 c = Grade(yuv.x, cbcr, p);
         float y = dot(c, float3(0.2126, 0.7152, 0.0722));
         cbcr = (float2((c.b - y) / 1.8556, (c.r - y) / 1.5748) * 224 + 128) / 255;
     }
@@ -535,6 +587,63 @@ HRESULT VideoEffects::UploadOutline(const Outline& outline)
     return S_OK;
 }
 
+// Turns the flat outline into something round: blurred a little (heads, arms) and a lot (body).
+HRESULT VideoEffects::UploadShape(const Outline& outline)
+{
+    constexpr int W = ShapeWidth, H = ShapeHeight;
+    std::vector<float> flat(size_t(W) * H);
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x)
+    {
+        const UINT x0 = x * outline.width / W, x1 = std::max((x + 1) * outline.width / W, x0 + 1);
+        const UINT y0 = y * outline.height / H, y1 = std::max((y + 1) * outline.height / H, y0 + 1);
+        uint32_t sum = 0;
+        for (UINT v = y0; v < y1; ++v) for (UINT u = x0; u < x1; ++u) sum += outline.pixels[size_t(v) * outline.width + u];
+        flat[size_t(y) * W + x] = sum / (255.0f * (x1 - x0) * (y1 - y0));
+    }
+    auto blur = [&](std::vector<float> picture, int radius) {
+        std::vector<float> line(std::max(W, H));
+        auto pass = [&](int lines, int length, int next, int step) {
+            for (int l = 0; l < lines; ++l)
+            {
+                float* at = picture.data() + size_t(l) * next;
+                for (int i = 0; i < length; ++i)
+                {
+                    float sum = 0;
+                    for (int d = -radius; d <= radius; ++d) sum += at[size_t(std::clamp(i + d, 0, length - 1)) * step];
+                    line[i] = sum / (2 * radius + 1);
+                }
+                for (int i = 0; i < length; ++i) at[size_t(i) * step] = line[i];
+            }
+        };
+        for (int round = 0; round < 3; ++round)
+        {
+            pass(H, W, W, 1);
+            pass(W, H, 1, W);
+        }
+        return picture;
+    };
+    const std::vector<float> fine = blur(flat, 2), wide = blur(flat, 5);
+
+    const bool first = m_shape.size() != flat.size();
+    if (first) m_shape.resize(flat.size());
+    std::vector<uint16_t> pixels(flat.size());
+    for (size_t i = 0; i < flat.size(); ++i)
+    {
+        const float height = 0.45f * fine[i] + 0.55f * wide[i];
+        m_shape[i] = first ? height : m_shape[i] + (height - m_shape[i]) * 0.5f; // no flicker when the outline trembles
+        pixels[i] = static_cast<uint16_t>(std::clamp(m_shape[i], 0.0f, 1.0f) * 65535);
+    }
+
+    if (!m_shapeView)
+    {
+        HRESULT hr = CreateTexture(m_gpu->Device(), W, H, DXGI_FORMAT_R16_UNORM, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, m_shapeTexture);
+        if (SUCCEEDED(hr)) hr = m_gpu->Device()->CreateShaderResourceView(m_shapeTexture.Get(), nullptr, &m_shapeView);
+        if (FAILED(hr)) return hr;
+    }
+    m_gpu->Context()->UpdateSubresource(m_shapeTexture.Get(), 0, nullptr, pixels.data(), W * sizeof(uint16_t), 0);
+    return S_OK;
+}
+
 // Draws the badge at the size this output needs, so its text stays sharp.
 HRESULT VideoEffects::EnsureBadge()
 {
@@ -576,13 +685,63 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     {
         c.backgroundOn = 1;
         c.backgroundLod = std::max(0.0f, std::log2(static_cast<float>(m_background->width) / m_outW));
-        const Outline* outline = params.outline;
-        if (outline && outline->width > 0 && SUCCEEDED(UploadOutline(*outline)))
+    }
+    const LightSettings& light = params.effects.light;
+    const Outline* outline = params.outline;
+    const bool found = (m_background || light.on()) && outline && outline->width > 0 && SUCCEEDED(UploadOutline(*outline));
+    if (found) m_missedOutlines = 0;
+    // The light would blink if it went out whenever the iPhone misses an outline, so it stays where it
+    // was for a moment. Never do this with a background: it has to hide the room.
+    const bool keep = !found && light.on() && !m_background && !m_shape.empty() && m_missedOutlines++ < 15;
+    if (found || keep)
+    {
+        c.hasOutline = 1;
+        c.outlineTexel[0] = 1.0f / m_outlineW;
+        c.outlineTexel[1] = 1.0f / m_outlineH;
+        if (light.on() && (keep || SUCCEEDED(UploadShape(*outline))))
         {
-            c.hasOutline = 1;
-            c.outlineTexel[0] = 1.0f / outline->width;
-            c.outlineTexel[1] = 1.0f / outline->height;
+            // Left and right are meant in the finished picture, so undo mirroring and turning.
+            float side = light.direction == LightSettings::Left ? -0.80f : light.direction == LightSettings::Right ? 0.80f : 0.0f;
+            float down = side == 0 ? -0.25f : -0.30f, front = side == 0 ? 0.97f : 0.52f;
+            if (params.effects.mirror != params.effects.rotate180) side = -side;
+            if (params.effects.rotate180) down = -down;
+            const size_t count = params.hasFaceInfo ? std::min<size_t>(params.faces.size(), MaxFaces) : 0;
+            const bool same = m_lightFaces.size() == count;
+            m_lightFaces.resize(count);
+            for (size_t i = 0; i < count; ++i)
+            {
+                const NormRect& now = params.faces[i];
+                NormRect& f = m_lightFaces[i];
+                if (!same || std::abs(f.cx() - now.cx()) > now.w || std::abs(f.cy() - now.cy()) > now.h) f = now;
+                else
+                {
+                    f.x += (now.x - f.x) * 0.35f;
+                    f.y += (now.y - f.y) * 0.35f;
+                    f.w += (now.w - f.w) * 0.15f;
+                    f.h += (now.h - f.h) * 0.15f;
+                }
+                c.lightFaces[i][0] = f.cx();
+                c.lightFaces[i][1] = f.cy() - f.h * 0.05f;
+                c.lightFaces[i][2] = std::max(f.w * 0.68f, 0.001f);
+                c.lightFaces[i][3] = std::max(f.h * 0.85f, 0.001f);
+            }
+            c.lightFaceCount = static_cast<float>(count);
+            c.lightDirection[0] = side;
+            c.lightDirection[1] = down;
+            c.lightDirection[2] = front;
+            c.lightStrength = std::clamp(light.strength, 0.0f, 1.0f);
+            const float w = std::clamp(light.warmth, -1.0f, 1.0f);
+            const float r = w > 0 ? 1 + 0.30f * w : 1 + 0.28f * w, b = w > 0 ? 1 - 0.52f * w : 1 - 0.38f * w;
+            const float luma = 0.2126f * r + 0.7152f + 0.0722f * b;
+            c.lightColor[0] = r / luma;
+            c.lightColor[1] = 1 / luma;
+            c.lightColor[2] = b / luma;
         }
+    }
+    if (c.lightStrength <= 0)
+    {
+        m_shape.clear();
+        m_lightFaces.clear();
     }
     c.crop[0] = params.crop.x;
     c.crop[1] = params.crop.y;
@@ -665,8 +824,8 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     ID3D11Buffer* buffers[] = { m_constants.Get() };
     context->PSSetConstantBuffers(0, 1, buffers);
     ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get(), m_lutView.Get(), m_badgeView.Get(),
-                                          m_backgroundView.Get(), m_outlineView.Get() };
-    context->PSSetShaderResources(0, 6, views);
+                                          m_backgroundView.Get(), m_outlineView.Get(), m_shapeView.Get() };
+    context->PSSetShaderResources(0, 7, views);
     ID3D11SamplerState* samplers[] = { m_sampler.Get() };
     context->PSSetSamplers(0, 1, samplers);
     context->RSSetState(nullptr);
@@ -690,8 +849,8 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
 
     ID3D11RenderTargetView* none[] = { nullptr };
     context->OMSetRenderTargets(1, none, nullptr);
-    ID3D11ShaderResourceView* noViews[6] = {};
-    context->PSSetShaderResources(0, 6, noViews);
+    ID3D11ShaderResourceView* noViews[7] = {};
+    context->PSSetShaderResources(0, 7, noViews);
 
     context->CopyResource(m_readY.Get(), m_outY.Get());
     context->CopyResource(m_readUV.Get(), m_outUV.Get());

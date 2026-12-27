@@ -241,6 +241,9 @@ public partial class MainWindow : FluentWindow
         // Effects
         EffectsInfoBar.IsOpen = s.EffectsAvailable == 0;
         bool effects = s.EffectsAvailable != 0;
+        OutlineInfoBar.Message = Settings.Background.Length > 0
+            ? "This version can't find you in the picture yet, so people only see the background."
+            : "This version can't find you in the picture yet, so the studio light can't shine on you.";
         OutlineInfoBar.IsOpen = streaming && effects && Engine.IsOutlineMissing();
         AutoFrameSwitch.IsEnabled = RetouchSwitch.IsEnabled = FrameOnceButton.IsEnabled = ResetFramingButton.IsEnabled = effects;
         if (AutoFrameSwitch.IsChecked != Settings.AutoFraming)
@@ -462,6 +465,7 @@ public partial class MainWindow : FluentWindow
         RednessSlider.Value = Settings.RednessReduction;
         SmoothingSlider.Value = Settings.SkinSmoothing;
         LoadBackgroundControls();
+        LoadLightControls();
         LoadPictureControls();
         LoadColorControls();
         _initializing = wasInitializing;
@@ -698,6 +702,35 @@ public partial class MainWindow : FluentWindow
         Settings.BlurStrength = (int)Math.Round(BlurSlider.Value);
         LeaveLook();
         _controller.ApplyBackground();
+    }
+
+    private void LoadLightControls()
+    {
+        bool wasInitializing = _initializing;
+        _initializing = true;
+        LightCombo.SelectedIndex = Math.Clamp(Settings.Light, 0, 3);
+        LightStrengthSlider.Value = Settings.LightStrength;
+        LightWarmthSlider.Value = Settings.LightWarmth;
+        LightPanel.Visibility = Settings.Light > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _initializing = wasInitializing;
+    }
+
+    private void OnLightSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || LightCombo.SelectedIndex < 0) return;
+        Settings.Light = LightCombo.SelectedIndex;
+        LightPanel.Visibility = Settings.Light > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LeaveLook();
+        _controller.ApplyLight();
+    }
+
+    private void OnLightSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_initializing) return;
+        Settings.LightStrength = (int)Math.Round(LightStrengthSlider.Value);
+        Settings.LightWarmth = (int)Math.Round(LightWarmthSlider.Value);
+        LeaveLook();
+        _controller.ApplyLight();
     }
 
     private void OnImportBackgroundClick(object sender, RoutedEventArgs e)

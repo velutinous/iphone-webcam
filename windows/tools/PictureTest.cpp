@@ -139,8 +139,17 @@ int main()
     Expect("blur on reconnect", Read(phone, 2), { 'B', 0xE4 });
     Expect("focus on reconnect", Read(phone, 2), { 'D', 0xE5 });
     Expect("outline on reconnect", Read(phone, 2), { 'M', 0x81 });
+    VELVET_SetLight(1, 0.6f, 0); // must not ask again, and must keep the outline when the background goes
     VELVET_SetBackground(0);
-    Expect("room again stops the outline", Read(phone, 2), { 'M', 0x80 });
+    VELVET_SetPicture(&picture);
+    Expect("light keeps the outline", Read(phone, 7), custom);
+    VELVET_SetLight(3, 0.9f, 1);
+    VELVET_SetLight(0, 0.6f, 0);
+    Expect("light off stops the outline", Read(phone, 2), { 'M', 0x80 });
+    VELVET_SetLight(2, 0.6f, 0);
+    Expect("light asks for the outline", Read(phone, 2), { 'M', 0x81 });
+    VELVET_SetLight(2, 0, 0);
+    Expect("no strength is no light", Read(phone, 2), { 'M', 0x80 });
 
     VELVET_Shutdown();
     printf(g_failures ? "%d check(s) failed\n" : "All checks passed\n", g_failures);

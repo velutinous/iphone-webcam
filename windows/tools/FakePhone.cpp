@@ -186,7 +186,7 @@ namespace
     bool SendOutline(SOCKET s, uint32_t frame)
     {
         constexpr int W = 512, H = 288;
-        std::vector<uint8_t> message{ 0, 0, 0, 0, 3 };
+        std::vector<uint8_t> message{ 0, 0, 0, 0, 3, uint8_t(g_blurred ? 1 : 0) };
         if (g_loseOutline && frame / 10 % 4 == 3) message.insert(message.end(), 4, uint8_t(0));
         else
         {

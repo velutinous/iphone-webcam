@@ -176,6 +176,7 @@ internal sealed class AppController
         ApplyFormat();
         ApplyPicture();
         ApplyBackground();
+        ApplyLight();
         Engine.SetBadge(Settings.ShowBadge);
         ApplyColor();
         ApplyEffects();
@@ -237,6 +238,14 @@ internal sealed class AppController
         ScheduleSave();
     }
 
+    /// <summary>Pushes the studio light to the engine and schedules a save.</summary>
+    public void ApplyLight()
+    {
+        Engine.SetLight(Math.Clamp(Settings.Light, 0, 3), Math.Clamp(Settings.LightStrength, 0, 100) / 100f,
+            Math.Clamp(Settings.LightWarmth, 0, 100) / 50f - 1);
+        ScheduleSave();
+    }
+
     /// <summary>Saves the current settings as a look, replacing one with the same name.</summary>
     public Look SaveLook(string name)
     {
@@ -260,6 +269,7 @@ internal sealed class AppController
         Engine.ResetFraming(); // a look doesn't include a "Frame me" crop
         ApplyPicture();
         ApplyBackground();
+        ApplyLight();
         ApplyColor();
         ApplyEffects();
     }

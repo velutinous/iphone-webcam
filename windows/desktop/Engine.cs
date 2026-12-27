@@ -169,7 +169,11 @@ internal static class Engine
         return CheckBackgroundFile(path, error, error.Capacity) ? null : error.ToString();
     }
 
-    /// <summary>A background is on, but the iPhone app is too old to say where the people are.</summary>
+    /// <summary>Studio light on the people: direction 0 = off, 1 = left, 2 = front, 3 = right; strength 0..1; warmth -1..1.</summary>
+    [DllImport(Dll, EntryPoint = "VELVET_SetLight")]
+    public static extern void SetLight(int direction, float strength, float warmth);
+
+    /// <summary>A background or the studio light is on, but the iPhone app is too old to say where the people are.</summary>
     [DllImport(Dll, EntryPoint = "VELVET_IsOutlineMissing")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool IsOutlineMissing();

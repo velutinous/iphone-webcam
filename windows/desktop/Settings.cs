@@ -44,6 +44,12 @@ internal sealed class Settings
     /// <summary>Shown instead of the room: "" (nothing), "builtin:3" or "file:Name.jpg" (see <see cref="BackgroundItem"/>).
     /// Wins over <see cref="BlurBackground"/>.</summary>
     public string Background { get; set; } = "";
+    /// <summary>Studio light: 0 = off, 1 = from the left, 2 = from the front, 3 = from the right.</summary>
+    public int Light { get; set; }
+    /// <summary>1..100, used when the studio light is on.</summary>
+    public int LightStrength { get; set; } = 60;
+    /// <summary>0 = cool, 50 = neutral, 100 = warm.</summary>
+    public int LightWarmth { get; set; } = 50;
 
     /// <summary>Colour filter: "" (none), "builtin:3" or "file:Name.cube" (see <see cref="FilterItem"/>).</summary>
     public string Filter { get; set; } = "";

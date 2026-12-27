@@ -1,6 +1,6 @@
 namespace Velvet.Desktop;
 
-/// <summary>A named set of picture, framing, background and retouch settings.
+/// <summary>A named set of picture, framing, background, light and retouch settings.
 /// The defaults match <see cref="Settings"/>, so looks saved before an option existed still load.</summary>
 internal sealed class Look
 {
@@ -17,6 +17,9 @@ internal sealed class Look
     public bool BlurBackground { get; set; }
     public int BlurStrength { get; set; } = 50;
     public string Background { get; set; } = "";
+    public int Light { get; set; }
+    public int LightStrength { get; set; } = 60;
+    public int LightWarmth { get; set; } = 50;
     public string Filter { get; set; } = "";
     public int FilterStrength { get; set; } = 100;
     public int Contrast { get; set; }
@@ -46,6 +49,9 @@ internal sealed class Look
         BlurBackground = s.BlurBackground,
         BlurStrength = s.BlurStrength,
         Background = s.Background,
+        Light = s.Light,
+        LightStrength = s.LightStrength,
+        LightWarmth = s.LightWarmth,
         Filter = s.Filter,
         FilterStrength = s.FilterStrength,
         Contrast = s.Contrast,
@@ -72,6 +78,9 @@ internal sealed class Look
         s.BlurBackground = BlurBackground;
         s.BlurStrength = BlurStrength;
         s.Background = Background ?? "";
+        s.Light = Light;
+        s.LightStrength = LightStrength;
+        s.LightWarmth = LightWarmth;
         s.Filter = Filter ?? "";
         s.FilterStrength = FilterStrength;
         s.Contrast = Contrast;

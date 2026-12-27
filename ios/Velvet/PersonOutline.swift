@@ -3,16 +3,8 @@ import CoreVideo
 import Foundation
 import Vision
 
-/// Finds the people in a frame and packs their outline for the PC, which puts another background
-/// behind them. Used from the capture queue only.
-///
-/// Payload: UInt16 BE width | UInt16 BE height | runs of (UInt8 length - 1, UInt8 value), row by row
-/// from the top left; value 0 = background ... 255 = person. The outline covers the whole frame.
-/// Size 0 x 0 means that no outline could be made: the PC then shows only the background.
-final class PersonOutline {
-    static let unavailable = Data([0, 0, 0, 0])
-    private static let longestSide = 512
-
+/// Finds the people in a frame with Vision's person segmentation. Used from the capture queue only.
+final class PersonFinder {
     /// Kept between frames, so Vision can keep the outline steady.
     private var requestHandler = VNSequenceRequestHandler()
     private let request: VNGeneratePersonSegmentationRequest = {
@@ -21,26 +13,37 @@ final class PersonOutline {
         request.outputPixelFormat = kCVPixelFormatType_OneComponent8
         return request
     }()
-    private var scaled: [UInt8] = []
     private var frameSize = (width: 0, height: 0)
 
-    func make(from frame: CVPixelBuffer) -> Data {
+    /// Returns a mask that covers the whole frame, 0 = background ... 255 = person, or nil if that failed.
+    func find(in frame: CVPixelBuffer) -> CVPixelBuffer? {
         let size = (width: CVPixelBufferGetWidth(frame), height: CVPixelBufferGetHeight(frame))
         if size != frameSize {
             frameSize = size
-            reset()
+            requestHandler = VNSequenceRequestHandler()
         }
-        guard (try? requestHandler.perform([request], on: frame)) != nil,
-              let mask = request.results?.first?.pixelBuffer else { return Self.unavailable }
-        return pack(mask) ?? Self.unavailable
+        guard (try? requestHandler.perform([request], on: frame)) != nil else { return nil }
+        return request.results?.first?.pixelBuffer
+    }
+}
+
+/// Packs the outline of the people for the PC, which puts another background behind them or light on
+/// them. Used from the capture queue only.
+///
+/// Payload: UInt8 flags (1 = the background of this frame is blurred) | UInt16 BE width | UInt16 BE height |
+/// runs of (UInt8 length - 1, UInt8 value), row by row from the top left; value 0 = background ... 255 = person.
+/// The outline covers the whole frame. Size 0 x 0 means that no outline could be made: a background
+/// then covers everything.
+final class PersonOutline {
+    private static let longestSide = 512
+    private var scaled: [UInt8] = []
+
+    func payload(mask: CVPixelBuffer?, blurred: Bool) -> Data {
+        let flags: UInt8 = blurred ? 1 : 0
+        return mask.flatMap { pack($0, flags: flags) } ?? Data([flags, 0, 0, 0, 0])
     }
 
-    /// Forgets the previous frames, e.g. after the picture size changed.
-    func reset() {
-        requestHandler = VNSequenceRequestHandler()
-    }
-
-    private func pack(_ mask: CVPixelBuffer) -> Data? {
+    private func pack(_ mask: CVPixelBuffer, flags: UInt8) -> Data? {
         guard CVPixelBufferLockBaseAddress(mask, .readOnly) == kCVReturnSuccess else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(mask) else { return nil }
@@ -63,6 +66,7 @@ final class PersonOutline {
 
         var output = [UInt8]()
         output.reserveCapacity(32 * 1024)
+        output.append(flags)
         output.append(UInt8(width >> 8))
         output.append(UInt8(width & 0xFF))
         output.append(UInt8(height >> 8))
