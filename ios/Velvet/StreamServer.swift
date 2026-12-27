@@ -221,10 +221,4 @@ final class StreamServer {
         return message
     }
 
-    private static func describe(_ endpoint: NWEndpoint) -> String {
-        if case let .hostPort(host, _) = endpoint {
-            return "\(host)".components(separatedBy: "%").first ?? "\(host)"
-        }
-        return "\(endpoint)"
-    }
 }
