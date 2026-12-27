@@ -13,7 +13,7 @@ Velvet turns your iPhone into a webcam for Windows. It's free and open source. T
 7. [Colour grading files (LUTs)](#colour-grading-files-luts)
 8. [When something goes wrong](#when-something-goes-wrong)
 
-![Velvet on a PC, with a test picture](images/velvet-main.png)
+![Velvet on a PC, showing a live 4K picture from an iPhone](images/velvet-main.png)
 
 ## What you need
 
