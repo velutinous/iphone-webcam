@@ -12,4 +12,4 @@ Not sure which Windows build you need? Settings → System → About → *System
 
 The installers aren't code-signed, so Windows SmartScreen may warn: click **More info → Run anyway**.
 
-Step-by-step instructions (including installing the iPhone app from Windows): see the [README](https://github.com/liamniou/iphone-webcam#readme).
+Step-by-step instructions (including installing the iPhone app from Windows): see the [README](https://github.com/velutinous/iphone-webcam#readme).

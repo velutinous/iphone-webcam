@@ -1,13 +1,15 @@
 # iPhone Webcam
 
-[![Build](https://github.com/liamniou/iphone-webcam/actions/workflows/build.yml/badge.svg)](https://github.com/liamniou/iphone-webcam/actions/workflows/build.yml)
+[![Build](https://github.com/velutinous/iphone-webcam/actions/workflows/build.yml/badge.svg)](https://github.com/velutinous/iphone-webcam/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Use your iPhone as a **4K webcam** (or 1080p/720p at 60 fps) for Windows 11 over Wi-Fi — a small, open-source alternative to Camo Studio.
+Use your iPhone as a **4K webcam** (or 1080p/720p at 60 fps) for Windows 11 over Wi-Fi or a USB cable — a small, open-source alternative to Camo Studio.
 The iPhone streams H.264 video to a desktop app that feeds a virtual camera called **iPhone Webcam**, which you can pick in Zoom, Teams, Google Meet, OBS, Discord, the Windows Camera app, …
 
+Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), which most of the code comes from. This version adds picture quality controls, a 4K → 1080p mode and streaming over a USB cable.
+
 - **Picture quality** controls for the iPhone camera: data rate, lens, brightness, colour warmth, and exposure/focus locks
-- Choose the resolution: **4K 30 fps, 1080p 60/30 fps or 720p 60/30 fps** — the iPhone captures and the camera provides exactly that
+- Choose the resolution: **4K 30 fps, 1080p 60/30 fps or 720p 60/30 fps** — or **4K → 1080p**, which films in 4K for apps that only take 1080p
 - **Auto-framing** follows your face (like Center Stage), or **Frame me** zooms in once on demand and keeps that framing
 - **Retouch**: reduce facial redness and smooth skin — applied only to skin on your face
 - GPU-accelerated decoding and effects, low latency, automatic discovery and reconnection
@@ -18,12 +20,12 @@ The iPhone streams H.264 video to a desktop app that feeds a virtual camera call
 
 - **Windows 11** (x64 or ARM64). The virtual camera API doesn't exist on Windows 10.
 - **iPhone** with iOS 16 or later. 4K needs an iPhone 6s or newer (back camera) / iPhone 11 or newer (front camera), 60 fps an iPhone 6s or newer; if the camera can't do the chosen format, the iPhone sends the closest one it supports.
-- PC and iPhone on the **same Wi-Fi network** (5 GHz recommended; the PC may be on Ethernet).
+- PC and iPhone on the **same Wi-Fi network** (5 GHz recommended; the PC may be on Ethernet), or a [USB cable](#use-a-usb-cable).
 - A free **Apple ID** to install the iPhone app.
 
 ## Install on Windows
 
-1. Open the [latest release](https://github.com/liamniou/iphone-webcam/releases/latest) and download the setup for your PC:
+1. Open the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest) and download the setup for your PC:
    - `IPhoneWebcam-Setup-<version>-x64.exe` for Intel/AMD PCs (most PCs)
    - `IPhoneWebcam-Setup-<version>-arm64.exe` for ARM PCs (Snapdragon, e.g. Surface Pro 11, Copilot+ PCs)
 
@@ -52,7 +54,7 @@ Choose **one** of these options. *Sideloadly* is quickest for a one-off install;
 
 ### Option A — from Windows with Sideloadly (no Mac needed)
 
-1. Download `IPhoneWebcam-<version>-unsigned.ipa` from the [latest release](https://github.com/liamniou/iphone-webcam/releases/latest).
+1. Download `IPhoneWebcam-<version>-unsigned.ipa` from the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest).
 2. Install **iTunes** and **iCloud** for Windows from Apple's direct download links — *not* the Microsoft Store versions (Sideloadly needs the drivers and Apple ID components they install). If you have the Microsoft Store versions, uninstall them first.
    - iTunes (64-bit): <https://www.apple.com/itunes/download/win64>
    - iCloud: <https://updates.cdn-apple.com/2020/windows/001-39935-20200911-1A70AA56-F448-11EA-8CC0-99D41950005E/iCloudSetup.exe>
@@ -109,7 +111,7 @@ On a Mac, use [AltServer for macOS](https://faq.altstore.io/altstore-classic/how
 <details open>
 <summary><b>Step 3 — Download the iPhone Webcam app onto the iPhone</b></summary>
 
-1. On the iPhone, open **Safari** and go to <https://github.com/liamniou/iphone-webcam/releases/latest>.
+1. On the iPhone, open **Safari** and go to <https://github.com/velutinous/iphone-webcam/releases/latest>.
 2. Under *Assets*, tap **`IPhoneWebcam-<version>-unsigned.ipa`** → **Download**. Safari saves it in the **Files** app → *On My iPhone* (or *iCloud Drive*) → **Downloads**.
 
    *Alternatively, download it on the PC and copy it to the iPhone through iCloud Drive, or via AirDrop from a Mac.*
@@ -194,6 +196,14 @@ Click the resolution button in the title bar (e.g. **1080p 30FPS**) or use *Sett
 | 720p · 30 fps | ~3.3 Mbit/s | Lowest bandwidth |
 
 The iPhone switches its camera to that format and the virtual camera offers exactly that size and frame rate to apps. An app that is already using the camera keeps its current format (scaled) until it turns its camera off and on.
+
+### Use a USB cable
+
+A cable is steadier than Wi-Fi, especially at 4K with *High* or *Maximum* quality. You need [Node.js](https://nodejs.org) and iTunes on the PC.
+
+1. Plug in the iPhone, unlock it, tap **Trust** if asked, and open the iPhone Webcam app on it.
+2. Run [windows/cable/Start iPhone Cable Camera.cmd](windows/cable/) and keep its window open. (It starts the Microsoft Store version of iTunes; with the other version, open iTunes yourself.)
+3. In the desktop app, click **Connect by IP address…** and enter `127.0.0.1`.
 
 ### Framing and retouch
 
@@ -288,19 +298,20 @@ git tag v1.2.3 && git push origin v1.2.3
 | [windows/common/SharedFrame.h](windows/common/SharedFrame.h) | Shared-memory contract between the engine and the source DLL |
 | [windows/cli/](windows/cli/) | `IPhoneWebcamCli.exe`, a console front end for the engine |
 | [windows/installer/](windows/installer/) | Inno Setup script and packaging script |
-| [windows/tools/](windows/tools/) | `FakePhone` (test stream server) and `CaptureTest` (reads from the virtual camera) |
+| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera) and `PictureTest` (checks the commands sent to the iPhone) |
+| [windows/cable/](windows/cable/) | Tunnels the stream over a USB cable through Apple's USB service (Node.js) |
 
 **Protocol.** The iPhone listens on TCP port 5005 and advertises `_iphonewebcam._tcp` via Bonjour. Each message is `uint32 big-endian length | uint8 type | payload`:
-type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s). Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format. When the network can't keep up, the phone drops frames until the next keyframe.
+type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s). Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings. When the network can't keep up, the phone drops frames until the next keyframe.
 
 **Virtual camera format.** The app that registered the camera writes the chosen format to `%ProgramData%\IPhoneWebcam\camera-format.txt`; the camera source (running in the Windows Camera Frame Server as LOCAL SERVICE) offers exactly that format. Because the Frame Server keeps a camera source alive while the camera is registered, the engine re-registers the camera after a format change as soon as no app is using it. Installers stop the Frame Server service so an updated camera DLL is loaded (Windows restarts it on demand).
 
 **Effects pipeline.** Decoded frames stay on the GPU: two pixel-shader passes produce the final NV12 picture at the chosen output size — crop/zoom from the face tracker (follow or on-demand hold), letterboxing, mirror/rotate, bilateral skin smoothing on luma and redness reduction on chroma, masked by a YCbCr skin-tone classifier and the (motion-extrapolated) face ellipses ([VideoEffects.cpp](windows/engine/VideoEffects.cpp), [FaceTracker.cpp](windows/engine/FaceTracker.cpp)).
 
-**Limitations / ideas.** Wi-Fi only (USB would need usbmuxd-style forwarding); no audio; no zoom/focus/exposure controls; HEVC would halve bandwidth but Windows needs the paid HEVC extension to decode it.
+**Limitations / ideas.** No audio; HEVC would halve bandwidth but Windows needs the paid HEVC extension to decode it.
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[Apache License 2.0](LICENSE). Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam) 1.3.0; the git history shows what was changed since.
 
 The desktop app uses [WPF UI](https://github.com/lepoco/wpfui) (MIT License) for its Windows 11 (Fluent) controls, Mica backdrop and theming.

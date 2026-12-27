@@ -8,7 +8,7 @@ namespace IPhoneWebcam.Desktop;
 
 public partial class App : Application
 {
-    public const string RepositoryUrl = "https://github.com/liamniou/iphone-webcam";
+    public const string RepositoryUrl = "https://github.com/velutinous/iphone-webcam";
     public const string ReadmeUrl = RepositoryUrl + "#readme";
 
     private const string InstanceMutexName = "IPhoneWebcam.Desktop.SingleInstance";

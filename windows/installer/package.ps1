@@ -8,7 +8,7 @@
 param(
     [ValidateSet('x64', 'arm64')][string]$Arch = 'x64',
     [string]$Version = '1.0.0',
-    [string]$RepoUrl = 'https://github.com/liamniou/iphone-webcam'
+    [string]$RepoUrl = 'https://github.com/velutinous/iphone-webcam'
 )
 
 $ErrorActionPreference = 'Stop'

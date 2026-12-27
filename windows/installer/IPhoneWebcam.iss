@@ -15,7 +15,7 @@
   #define OutputDir "..\build\dist"
 #endif
 #ifndef RepoUrl
-  #define RepoUrl "https://github.com/liamniou/iphone-webcam"
+  #define RepoUrl "https://github.com/velutinous/iphone-webcam"
 #endif
 
 [Setup]

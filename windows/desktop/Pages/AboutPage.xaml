@@ -21,7 +21,7 @@
             <ui:CardAction Icon="{ui:SymbolIcon Code24}" Margin="0,0,0,4" Click="OnSourceClick">
                 <StackPanel>
                     <TextBlock Text="Source code" />
-                    <TextBlock Text="github.com/liamniou/iphone-webcam" Style="{StaticResource SecondaryText}" />
+                    <TextBlock Text="github.com/velutinous/iphone-webcam" Style="{StaticResource SecondaryText}" />
                 </StackPanel>
             </ui:CardAction>
             <ui:CardAction Icon="{ui:SymbolIcon QuestionCircle24}" Margin="0,0,0,4" Click="OnHelpClick">
@@ -41,7 +41,7 @@
             <ui:CardAction Icon="{ui:SymbolIcon Document24}" Margin="0,0,0,4" Click="OnLicenseClick">
                 <StackPanel>
                     <TextBlock Text="iPhone Webcam" />
-                    <TextBlock Text="Apache License 2.0" Style="{StaticResource SecondaryText}" />
+                    <TextBlock Text="Apache License 2.0. Based on iphone-webcam by liamniou." Style="{StaticResource SecondaryText}" />
                 </StackPanel>
             </ui:CardAction>
             <ui:CardAction Icon="{ui:SymbolIcon Box24}" Margin="0,0,0,4" Click="OnWpfUiClick">
