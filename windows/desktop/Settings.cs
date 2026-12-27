@@ -41,6 +41,9 @@ internal sealed class Settings
     public bool BlurBackground { get; set; }
     /// <summary>1..100, used when the background blur is on.</summary>
     public int BlurStrength { get; set; } = 50;
+    /// <summary>Shown instead of the room: "" (nothing), "builtin:3" or "file:Name.jpg" (see <see cref="BackgroundItem"/>).
+    /// Wins over <see cref="BlurBackground"/>.</summary>
+    public string Background { get; set; } = "";
 
     /// <summary>Colour filter: "" (none), "builtin:3" or "file:Name.cube" (see <see cref="FilterItem"/>).</summary>
     public string Filter { get; set; } = "";
@@ -106,6 +109,9 @@ internal sealed class Settings
     /// <summary>Folder next to the settings that holds the imported .cube files.</summary>
     public static string FiltersFolder => Path.Combine(Path.GetDirectoryName(FilePath)!, "Filters");
 
+    /// <summary>Folder next to the settings that holds the added background pictures.</summary>
+    public static string BackgroundsFolder => Path.Combine(Path.GetDirectoryName(FilePath)!, "Backgrounds");
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static Settings Load()
@@ -140,6 +146,7 @@ internal sealed class Settings
         Settings settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? new Settings();
         settings.Looks ??= new();
         settings.Filter ??= "";
+        settings.Background ??= "";
         settings.Looks.RemoveAll(look => string.IsNullOrWhiteSpace(look?.Name));
         return settings;
     }

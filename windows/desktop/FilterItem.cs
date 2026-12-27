@@ -92,6 +92,6 @@ internal sealed record FilterItem(string Id, string Name)
     // Only the file name counts, so a settings file can't point outside the folder.
     private static string PathOf(string id) => Path.Combine(Settings.FiltersFolder, Path.GetFileName(id[FilePrefix.Length..]));
 
-    private static bool SameContent(string a, string b) =>
+    internal static bool SameContent(string a, string b) =>
         new FileInfo(a).Length == new FileInfo(b).Length && File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b));
 }

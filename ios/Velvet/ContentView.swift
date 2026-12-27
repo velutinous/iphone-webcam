@@ -112,6 +112,7 @@ private struct StatusCard: View {
                         Label(camera.usesCable ? "Cable" : "Wi-Fi", systemImage: camera.usesCable ? "cable.connector" : "wifi")
                         if !camera.resolution.isEmpty { Text(camera.resolution) }
                         if camera.isBlurring { Label("Blur", systemImage: "person.crop.rectangle") }
+                        if camera.isReplacingBackground { Label("Background", systemImage: "photo") }
                     }
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.8))

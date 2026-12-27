@@ -211,6 +211,9 @@ HRESULT H264Decoder::DrainOutput(const FrameCallback& onFrame)
         if (FAILED(hr)) return hr;
         if (!result) continue;
 
+        LONGLONG timestamp = -1;
+        if (FAILED(result->GetSampleTime(&timestamp))) timestamp = -1;
+
         ComPtr<IMFMediaBuffer> buffer;
         hr = result->GetBufferByIndex(0, &buffer);
         if (FAILED(hr)) return hr;
@@ -226,6 +229,7 @@ HRESULT H264Decoder::DrainOutput(const FrameCallback& onFrame)
                 dxgiBuffer->GetSubresourceIndex(&frame.subresource);
                 frame.width = m_visibleWidth;
                 frame.height = m_visibleHeight;
+                frame.timestamp = timestamp;
                 onFrame(frame);
                 continue;
             }
@@ -252,6 +256,7 @@ HRESULT H264Decoder::DrainOutput(const FrameCallback& onFrame)
         frame.pitch = pitch;
         frame.width = m_visibleWidth;
         frame.height = m_visibleHeight;
+        frame.timestamp = timestamp;
         onFrame(frame);
 
         if (locked2d) buffer2d->Unlock2D();

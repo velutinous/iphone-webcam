@@ -69,6 +69,7 @@ int main()
 
     Expect("blur off on connect", Read(phone, 2), { 'B', 0x80 });
     Expect("automatic focus on connect", Read(phone, 2), { 'D', 0x80 });
+    Expect("no outline on connect", Read(phone, 2), { 'M', 0x80 });
 
     VELVET_PICTURE picture{ 2, 75, 1, 100, 1, 2 };
     VELVET_SetPicture(&picture);
@@ -125,14 +126,21 @@ int main()
     VELVET_FocusAt(-3.0f, 9.0f);
     Expect("point outside is clamped", Read(phone, 3), { 'T', 0x80, 0x80 + 100 });
 
+    VELVET_SetBackground(1);
+    Expect("background asks for the outline", Read(phone, 2), { 'M', 0x81 });
+    VELVET_SetBackground(2); // must not ask again: the next command is the picture
+
     VELVET_SetPicture(&picture);
-    Read(phone, 7);
+    Expect("another background sends nothing", Read(phone, 7), custom);
     closesocket(phone);
     phone = Accept(listener); // the engine reconnects after about 2 seconds
     Expect("4K capture on reconnect", Read(phone, 6), capture4K);
     Expect("sent again on reconnect", Read(phone, 7), custom);
     Expect("blur on reconnect", Read(phone, 2), { 'B', 0xE4 });
     Expect("focus on reconnect", Read(phone, 2), { 'D', 0xE5 });
+    Expect("outline on reconnect", Read(phone, 2), { 'M', 0x81 });
+    VELVET_SetBackground(0);
+    Expect("room again stops the outline", Read(phone, 2), { 'M', 0x80 });
 
     VELVET_Shutdown();
     printf(g_failures ? "%d check(s) failed\n" : "All checks passed\n", g_failures);

@@ -11,7 +11,7 @@ class GpuDevice;
 
 // GPU pass that turns a decoded NV12 frame into the virtual camera's NV12 output (format chosen by the
 // user): framing crop + scaling, letterboxing, mirror/rotate and face retouching (skin smoothing on
-// luma, redness reduction on chroma) and colour grading with a 3D table, all in two pixel-shader passes.
+// luma, redness reduction on chroma), another background behind the people and colour grading with a 3D table, all in two pixel-shader passes.
 class VideoEffects
 {
 public:
@@ -29,6 +29,8 @@ private:
     HRESULT EnsureInput(UINT width, UINT height);
     HRESULT Upload(const DecodedFrame& frame);
     HRESULT EnsureBadge();
+    HRESULT EnsureBackground(const std::shared_ptr<const BackgroundImage>& image);
+    HRESULT UploadOutline(const Outline& outline);
     HRESULT EnsureLut(const std::shared_ptr<const ColorLut>& lut);
 
     GpuDevice* m_gpu = nullptr;
@@ -49,6 +51,12 @@ private:
 
     std::shared_ptr<const ColorLut> m_lut; // the table m_lutView holds
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_lutView;
+
+    std::shared_ptr<const BackgroundImage> m_background; // the picture m_backgroundView holds
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_backgroundView;
+    UINT m_outlineW = 0, m_outlineH = 0;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_outline;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_outlineView;
 
     UINT m_badgeFor = 0; // output height m_badgeView was drawn for
     UINT m_badgeW = 0, m_badgeH = 0;

@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Background.h"
 #include "ColorLut.h"
+#include "Outline.h"
 
 #include <memory>
 #include <vector>
@@ -21,6 +23,7 @@ struct EffectSettings
     float smoothing = 0; // 0..1: skin smoothing strength
     ColorSettings color;
     std::shared_ptr<const ColorLut> lut; // colour filter, or null
+    std::shared_ptr<const BackgroundImage> background; // shown instead of the room, or null
     bool badge = false;                  // show the "Velvet" badge in a corner
 };
 
@@ -29,6 +32,7 @@ struct FrameParams
     NormRect crop;               // part of the input shown in the output (same aspect as the input)
     EffectSettings effects;
     std::vector<NormRect> faces; // where to apply retouching
+    const Outline* outline = nullptr; // the people in this frame; without it, a background covers everything
     bool hasFaceInfo = false;    // false: the phone doesn't send faces -> retouch all skin-coloured pixels
 };
 

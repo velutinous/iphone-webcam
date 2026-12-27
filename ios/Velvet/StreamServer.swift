@@ -9,10 +9,12 @@ import UIKit
 ///   type 1: H.264 Annex B access unit
 ///   type 2: face detections: UInt8 count, then count x (x, y, w, h) little-endian Float32,
 ///           normalized to the video frame, origin top-left
+///   type 3: outline of the people in the next type 1 message, only while asked for (see PersonOutline)
 /// PC -> iPhone: 'K' requests a keyframe; 'F' + UInt16 BE width + UInt16 BE height + UInt8 fps
 /// selects the capture/stream format; 'Q' + 6 bytes sets the picture settings (see PictureSettings);
 /// 'B' + (0x80 | 0...100) sets the background blur, 0 = off; 'D' + (0x80 | 0...101) sets the focus,
-/// 0 = automatic, 1...101 = near...far; 'T' + 2 x (0x80 | 0...100) focuses once on that point (x, y in %).
+/// 0 = automatic, 1...101 = near...far; 'T' + 2 x (0x80 | 0...100) focuses once on that point (x, y in %);
+/// 'M' + (0x80 | 0...1) turns the outlines (type 3) off or on.
 final class StreamServer {
     static let port: NWEndpoint.Port = 5005
     static let serviceType = "_velvetcam._tcp"
@@ -28,6 +30,8 @@ final class StreamServer {
     var onPictureRequested: ((PictureSettings) -> Void)?
     /// Called on the server queue with the background blur chosen on the PC, 0 (off)...100.
     var onBlurRequested: ((Int) -> Void)?
+    /// Called on the server queue when the PC starts or stops needing the outline of the people.
+    var onOutlineRequested: ((Bool) -> Void)?
     /// Called on the server queue with the manual focus, 0 (near)...100 (far); nil = automatic.
     var onFocusRequested: ((Int?) -> Void)?
     /// Called on the server queue with the point to focus on, 0...1 from the top left of the video frame.
@@ -173,6 +177,13 @@ final class StreamServer {
                 if value & 0x80 != 0, value & 0x7F <= 100 {
                     onBlurRequested?(Int(value & 0x7F))
                 }
+            } else if first == UInt8(ascii: "M") {
+                guard commandBuffer.count >= 2 else { return }
+                let value = [UInt8](commandBuffer.prefix(2))[1]
+                commandBuffer.removeFirst(2)
+                if value & 0x80 != 0, value & 0x7F <= 1 {
+                    onOutlineRequested?(value & 0x7F == 1)
+                }
             } else if first == UInt8(ascii: "D") {
                 guard commandBuffer.count >= 2 else { return }
                 let value = [UInt8](commandBuffer.prefix(2))[1]
@@ -196,7 +207,8 @@ final class StreamServer {
     }
 
     /// Thread-safe. Drops frames (and waits for the next keyframe) when the network can't keep up.
-    func send(frame: Data, isKeyFrame: Bool) {
+    /// The outline goes out together with its frame, so the PC never pairs it with another one.
+    func send(frame: Data, isKeyFrame: Bool, outline: Data?) {
         queue.async {
             guard let connection = self.connection, case .ready = connection.state else { return }
             if self.waitingForKeyFrame && !isKeyFrame { return }
@@ -208,7 +220,9 @@ final class StreamServer {
             self.waitingForKeyFrame = false
 
             self.inFlight += 1
-            connection.send(content: Self.message(type: 1, payload: frame), completion: .contentProcessed { [weak self] _ in
+            var content = outline.map { Self.message(type: 3, payload: $0) } ?? Data()
+            content.append(Self.message(type: 1, payload: frame))
+            connection.send(content: content, completion: .contentProcessed { [weak self] _ in
                 self?.inFlight -= 1
             })
         }

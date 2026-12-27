@@ -136,6 +136,44 @@ internal static class Engine
     [DllImport(Dll, EntryPoint = "VELVET_SetBackgroundBlur")]
     public static extern void SetBackgroundBlur(int strength);
 
+    [DllImport(Dll, EntryPoint = "VELVET_GetBackgroundName")]
+    private static extern IntPtr GetBackgroundNamePointer(int id);
+
+    /// <summary>Name of a built-in background scene (numbered from 1), or null past the last one.</summary>
+    public static string? GetBackgroundName(int id) => Marshal.PtrToStringUni(GetBackgroundNamePointer(id));
+
+    /// <summary>Shows a built-in scene instead of the room, 0 = the room.</summary>
+    [DllImport(Dll, EntryPoint = "VELVET_SetBackground")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetBackground(int id);
+
+    [DllImport(Dll, EntryPoint = "VELVET_SetBackgroundFile", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetBackgroundFile(string path, StringBuilder error, int errorCapacity);
+
+    [DllImport(Dll, EntryPoint = "VELVET_CheckBackgroundFile", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CheckBackgroundFile(string path, StringBuilder error, int errorCapacity);
+
+    /// <summary>Shows a picture instead of the room. Returns null, or what's wrong with the file.</summary>
+    public static string? SetBackgroundFile(string path)
+    {
+        var error = new StringBuilder(256);
+        return SetBackgroundFile(path, error, error.Capacity) ? null : error.ToString();
+    }
+
+    /// <summary>Checks a picture without using it. Returns null, or what's wrong with the file.</summary>
+    public static string? CheckBackgroundFile(string path)
+    {
+        var error = new StringBuilder(256);
+        return CheckBackgroundFile(path, error, error.Capacity) ? null : error.ToString();
+    }
+
+    /// <summary>A background is on, but the iPhone app is too old to say where the people are.</summary>
+    [DllImport(Dll, EntryPoint = "VELVET_IsOutlineMissing")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsOutlineMissing();
+
     [DllImport(Dll, EntryPoint = "VELVET_GetFilterName")]
     private static extern IntPtr GetFilterNamePointer(int id);
 

@@ -23,7 +23,7 @@ struct HelpView: View {
                 }
                 Section("Use it in your apps") {
                     Text("Pick “Velvet” as the camera in Discord, Zoom, Teams, OBS or your browser.")
-                    Text("Filters, looks, blur and picture settings are all in Velvet on your PC.")
+                    Text("Filters, looks, backgrounds, blur and picture settings are all in Velvet on your PC.")
                 }
                 Section("If something goes wrong") {
                     Fix("The PC can't find this iPhone",

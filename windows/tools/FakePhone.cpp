@@ -30,6 +30,11 @@ namespace
     float g_faceSize = 0.30f; // face height as a fraction of the frame height
     bool g_stillFace = false; // keep the face at one (off-centre) position
     UINT32 g_fps = 30;
+    bool g_jumpFace = false;   // the face jumps between two places on every frame
+    bool g_knowsOutline = true; // send outlines when asked, like iPhone app 2.3
+    bool g_loseOutline = false; // now and then fail to make an outline
+    bool g_wantOutline = false; // the PC asked for outlines
+    bool g_blurred = false;     // the PC asked for blur: the pattern becomes plain grey
     bool g_followFormat = true; // obey format commands from the PC like the iPhone app
     constexpr uint16_t Port = 5005;
 
@@ -99,6 +104,7 @@ namespace
         float w = h * g_height / g_width * 0.78f; // a bit narrower than tall, in pixels
         float cx = 0.5f + 0.28f * static_cast<float>(std::sin(t * 0.35));
         float cy = 0.48f + 0.14f * static_cast<float>(std::sin(t * 0.55 + 1.0));
+        if (g_jumpFace) cx = frame % 2 ? 0.25f : 0.75f;
         return { cx - w / 2, cy - h / 2, w, h };
     }
 
@@ -119,13 +125,18 @@ namespace
         UINT32 boxX = (frame * 12) % (W - 120);
         for (UINT32 y = H / 2 - 60; y < H / 2 + 60; ++y)
             memset(nv12.data() + y * W + boxX, 235, 120);
+        if (g_blurred)
+        {
+            memset(nv12.data(), 60, size_t(W) * H);
+            memset(uv, 128, size_t(W) * H / 2);
+        }
 
         if (!g_drawFace) return;
 
         // Reddish "skin" square in the bottom-left corner: must NOT change when a face is detected,
         // because retouching is limited to the face area.
         const uint8_t skinY = 150, skinCb = 108, redCr = 168;
-        UINT32 patch = H / 6;
+        UINT32 patch = g_blurred ? 0 : H / 6;
         for (UINT32 y = H - patch - H / 20; y < H - H / 20; ++y)
             memset(nv12.data() + y * W + W / 30, skinY, patch);
         for (UINT32 y = (H - patch - H / 20) / 2; y < (H - H / 20) / 2; ++y)
@@ -171,6 +182,36 @@ namespace
         return SendAll(s, header, sizeof(header)) && SendAll(s, payload, sizeof(payload));
     }
 
+    // Message type 3, see ios/Velvet/PersonOutline.swift. Goes out right before the frame's video.
+    bool SendOutline(SOCKET s, uint32_t frame)
+    {
+        constexpr int W = 512, H = 288;
+        std::vector<uint8_t> message{ 0, 0, 0, 0, 3 };
+        if (g_loseOutline && frame / 10 % 4 == 3) message.insert(message.end(), 4, uint8_t(0));
+        else
+        {
+            for (int v : { W >> 8, W & 255, H >> 8, H & 255 }) message.push_back(static_cast<uint8_t>(v));
+            FaceBox f = FacePosition(frame);
+            auto value = [&](int i) {
+                float dx = ((i % W + 0.5f) / W - f.x - f.w / 2) / (f.w / 2), dy = ((i / W + 0.5f) / H - f.y - f.h / 2) / (f.h / 2);
+                float inside = (1 - std::sqrt(dx * dx + dy * dy)) * f.h / 2 * H; // in outline pixels
+                return static_cast<uint8_t>(std::clamp(inside + 0.5f, 0.0f, 1.0f) * 255);
+            };
+            for (int i = 0; i < W * H;)
+            {
+                uint8_t v = value(i);
+                int run = 1;
+                while (run < 256 && i + run < W * H && value(i + run) == v) ++run;
+                message.push_back(static_cast<uint8_t>(run - 1));
+                message.push_back(v);
+                i += run;
+            }
+        }
+        uint32_t length = static_cast<uint32_t>(message.size() - 4);
+        for (int i = 0; i < 4; ++i) message[i] = static_cast<uint8_t>(length >> (24 - 8 * i));
+        return SendAll(s, message.data(), message.size());
+    }
+
     bool SendAll(SOCKET s, const uint8_t* data, size_t length)
     {
         while (length > 0)
@@ -192,7 +233,8 @@ namespace
         return SendAll(s, header, sizeof(header)) && SendAll(s, data, length);
     }
 
-    bool DrainEncoder(IMFTransform* encoder, SOCKET s, DWORD outputSize, bool providesSamples)
+    // withOutline: per frame, whether the PC wanted outlines when it was captured.
+    bool DrainEncoder(IMFTransform* encoder, SOCKET s, DWORD outputSize, bool providesSamples, const std::vector<bool>& withOutline)
     {
         for (;;)
         {
@@ -221,15 +263,15 @@ namespace
             BYTE* data = nullptr;
             DWORD length = 0;
             buffer->Lock(&data, nullptr, &length);
-            bool ok = SendFrame(s, data, length);
+            LONGLONG time = 0;
+            sample->GetSampleTime(&time);
+            uint32_t frameIndex = static_cast<uint32_t>((time + 10'000'000 / g_fps / 2) / (10'000'000 / g_fps));
+            bool ok = (frameIndex >= withOutline.size() || !withOutline[frameIndex] || SendOutline(s, frameIndex)) && SendFrame(s, data, length);
             buffer->Unlock();
             if (!ok) return false;
 
             // Like the iPhone app: face positions of a frame are sent after that frame's video,
             // about 6 times per second. (The encoder delays frames, so use the output's timestamp.)
-            LONGLONG time = 0;
-            sample->GetSampleTime(&time);
-            uint32_t frameIndex = static_cast<uint32_t>((time + 10'000'000 / g_fps / 2) / (10'000'000 / g_fps));
             if (g_drawFace && g_sendFaces && frameIndex % 5 == 0 && !SendFaces(s, frameIndex)) return false;
         }
     }
@@ -237,6 +279,7 @@ namespace
     void Stream(SOCKET client)
     {
         std::vector<uint8_t> commands;
+        g_wantOutline = g_blurred = false;
         for (bool restart = true; restart;)
         {
             restart = false;
@@ -248,6 +291,7 @@ namespace
             printf("Streaming %ux%u@%u\n", g_width, g_height, g_fps);
 
             std::vector<uint8_t> nv12(g_width * g_height * 3 / 2);
+            std::vector<bool> withOutline;
             LONGLONG time = 0;
             ULONGLONG start = GetTickCount64();
             for (uint32_t frame = 0;; ++frame)
@@ -285,6 +329,13 @@ namespace
                             restart = true;
                         }
                     }
+                    else if (commands[0] == 'B' || commands[0] == 'M')
+                    {
+                        if (commands.size() < 2) break;
+                        if (commands[0] == 'B') g_blurred = commands[1] > 0x80;
+                        else g_wantOutline = commands[1] == 0x81 && g_knowsOutline;
+                        commands.erase(commands.begin(), commands.begin() + 2);
+                    }
                     else
                     {
                         commands.erase(commands.begin());
@@ -307,6 +358,7 @@ namespace
                 }
 
                 FillPattern(nv12, frame);
+                withOutline.push_back(g_wantOutline);
                 ComPtr<IMFMediaBuffer> mediaBuffer;
                 MFCreateMemoryBuffer(static_cast<DWORD>(nv12.size()), &mediaBuffer);
                 BYTE* data = nullptr;
@@ -322,7 +374,7 @@ namespace
                 time += 10'000'000 / g_fps;
 
                 if (FAILED(encoder->ProcessInput(0, sample.Get(), 0))) return;
-                if (!DrainEncoder(encoder.Get(), client, outputSize, providesSamples))
+                if (!DrainEncoder(encoder.Get(), client, outputSize, providesSamples, withOutline))
                 {
                     printf("Receiver disconnected\n");
                     return;
@@ -355,10 +407,14 @@ int wmain(int argc, wchar_t** argv)
         else if (wcscmp(argv[i], L"--fps") == 0 && i + 1 < argc) g_fps = _wtoi(argv[++i]);
         else if (wcscmp(argv[i], L"--face-size") == 0 && i + 1 < argc) g_faceSize = static_cast<float>(_wtof(argv[++i]));
         else if (wcscmp(argv[i], L"--still-face") == 0) g_stillFace = true;
+        else if (wcscmp(argv[i], L"--jump-face") == 0) g_jumpFace = true;
+        else if (wcscmp(argv[i], L"--no-outline") == 0) g_knowsOutline = false;
+        else if (wcscmp(argv[i], L"--lose-outline") == 0) g_loseOutline = true;
         else
         {
             printf("Usage: FakePhone.exe [--width N] [--height N] [--fps N] [--fixed-format (ignore format requests, like old iPhone apps)]\n"
-                   "                     [--face-size 0.05-0.6] [--still-face] [--no-faces (don't send face metadata)] [--no-face (plain pattern)]\n");
+                   "                     [--face-size 0.05-0.6] [--still-face] [--no-faces (don't send face metadata)] [--no-face (plain pattern)]\n"
+                   "                     [--jump-face (new place on every frame)] [--no-outline (like old iPhone apps)] [--lose-outline (now and then)]\n");
             return 1;
         }
     }

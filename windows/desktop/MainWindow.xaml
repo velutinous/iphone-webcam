@@ -221,19 +221,33 @@
 
                         <Border Style="{StaticResource PanelDivider}" />
 
-                        <!-- Background (blurred by the iPhone) -->
+                        <!-- Background (the iPhone finds the people and blurs; this PC puts in pictures) -->
                         <TextBlock Text="Background" Style="{StaticResource SectionLabel}" Margin="2,0,0,4" />
-                        <Grid Margin="2,4,0,0" ToolTip="Blur everything behind you, in every app. Your iPhone does the work.">
-                            <TextBlock Text="Blur background" VerticalAlignment="Center" />
-                            <ui:ToggleSwitch x:Name="BlurSwitch" HorizontalAlignment="Right" AutomationProperties.Name="Blur background"
-                                             Checked="OnBlurChanged" Unchecked="OnBlurChanged" />
+                        <Grid Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="BackgroundCombo" AutomationProperties.Name="Background" DisplayMemberPath="Name"
+                                      ToolTip="What people see behind you, in every app" SelectionChanged="OnBackgroundSelected" />
+                            <ui:Button Grid.Column="1" Margin="6,0,0,0" Padding="9" Icon="{ui:SymbolIcon Add24}"
+                                       ToolTip="Add your own picture. You can also drop pictures on this window."
+                                       AutomationProperties.Name="Add background picture" Click="OnImportBackgroundClick" />
+                            <ui:Button x:Name="DeleteBackgroundButton" Grid.Column="2" Margin="6,0,0,0" Padding="9" Icon="{ui:SymbolIcon Delete24}"
+                                       ToolTip="Remove this picture from Velvet" AutomationProperties.Name="Remove background picture" Click="OnDeleteBackgroundClick" />
                         </Grid>
+                        <ui:InfoBar x:Name="BackgroundError" Severity="Error" IsClosable="True" Title="Can't use this picture" Margin="0,8,0,0" />
+                        <ui:InfoBar x:Name="OutlineInfoBar" Severity="Warning" IsClosable="False" Title="Update Velvet on your iPhone" Margin="0,8,0,0"
+                                    Message="This version can't find you in the picture yet, so people only see the background." />
+                        <StackPanel x:Name="BlurPanel">
                         <Slider x:Name="BlurSlider" Margin="0,8,0,0" AutomationProperties.Name="Blur strength" Minimum="1" Maximum="100"
                                 SmallChange="2" LargeChange="10" IsMoveToPointEnabled="True" ValueChanged="OnBlurSliderChanged" />
                         <Grid Margin="2,0,2,0">
                             <TextBlock Text="Softer" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             <TextBlock Text="Stronger" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </Grid>
+                        </StackPanel>
 
                         <Border Style="{StaticResource PanelDivider}" />
 
@@ -381,7 +395,7 @@
 
                         <ui:InfoBar x:Name="EffectsInfoBar" Margin="0,14,0,0" Severity="Warning" IsClosable="False"
                                     Title="Effects unavailable"
-                                    Message="Colour, auto-framing and retouch need a DirectX 11 graphics card." />
+                                    Message="Colour, background pictures, auto-framing and retouch need a DirectX 11 graphics card." />
                     </StackPanel>
                 </ScrollViewer>
             </Border>

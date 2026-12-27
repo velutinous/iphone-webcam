@@ -11,6 +11,7 @@ final class CameraController: NSObject, ObservableObject {
     @Published private(set) var resolution = ""
     @Published private(set) var usesCable = false
     @Published private(set) var isBlurring = false
+    @Published private(set) var isReplacingBackground = false
     @Published private(set) var isHot = false
     @Published private(set) var cameraDenied = false
 
@@ -34,6 +35,13 @@ final class CameraController: NSObject, ObservableObject {
     /// Background blur from the PC app, 0 (off)...100. Guarded by clientLock.
     private var blurStrength = 0
     private let backgroundBlur = BackgroundBlur()
+    /// The PC puts another background behind the people and needs their outline. Guarded by clientLock.
+    private var sendsOutline = false
+    private let personOutline = PersonOutline()
+    /// Until the PC has said whether to blur, no picture is sent: it could show a room that should be
+    /// hidden. The time limit is for PC apps that never say. Guarded by clientLock.
+    private var backgroundKnown = false
+    private var connectedAt = Date.distantPast
     private var configured = false
     private var orientation: AVCaptureVideoOrientation = .landscapeRight
     private var requestedFormat = Format(width: 1920, height: 1080, fps: 30)
@@ -47,8 +55,8 @@ final class CameraController: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        encoder.onEncodedFrame = { [weak self] data, isKeyFrame in
-            self?.server.send(frame: data, isKeyFrame: isKeyFrame)
+        encoder.onEncodedFrame = { [weak self] data, isKeyFrame, outline in
+            self?.server.send(frame: data, isKeyFrame: isKeyFrame, outline: outline)
         }
         encoder.onResolutionChange = { [weak self] width, height, fps in
             DispatchQueue.main.async { self?.resolution = "\(width)×\(height) @ \(fps) fps" }
@@ -70,8 +78,16 @@ final class CameraController: NSObject, ObservableObject {
             guard let self else { return }
             self.clientLock.lock()
             self.blurStrength = strength
+            self.backgroundKnown = true
             self.clientLock.unlock()
             DispatchQueue.main.async { self.isBlurring = strength > 0 }
+        }
+        server.onOutlineRequested = { [weak self] wanted in
+            guard let self else { return }
+            self.clientLock.lock()
+            self.sendsOutline = wanted
+            self.clientLock.unlock()
+            DispatchQueue.main.async { self.isReplacingBackground = wanted }
         }
         server.onFocusRequested = { [weak self] distance in
             self?.setFocus(distance: distance)
@@ -89,8 +105,14 @@ final class CameraController: NSObject, ObservableObject {
             guard let self else { return }
             self.clientLock.lock()
             self.clientConnected = connected
+            self.sendsOutline = false // the PC asks again on every connection
+            self.backgroundKnown = false
+            self.connectedAt = Date()
             self.clientLock.unlock()
-            DispatchQueue.main.async { self.isStreaming = connected }
+            DispatchQueue.main.async {
+                self.isStreaming = connected
+                self.isReplacingBackground = false
+            }
         }
         updateThermalState()
         NotificationCenter.default.addObserver(
@@ -424,17 +446,19 @@ final class CameraController: NSObject, ObservableObject {
 extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         clientLock.lock()
-        let shouldEncode = clientConnected
+        let shouldEncode = clientConnected && (backgroundKnown || Date().timeIntervalSince(connectedAt) > 1)
         let blur = blurStrength
+        let sendsOutline = self.sendsOutline
         clientLock.unlock()
         guard shouldEncode, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         faceDetector.process(pixelBuffer)
+        let outline = sendsOutline ? personOutline.make(from: pixelBuffer) : nil
         var frame = pixelBuffer
         if blur > 0 {
             // Never fall back to the sharp frame: the user expects the room to be hidden.
             guard let blurred = backgroundBlur.apply(to: pixelBuffer, strength: blur) else { return }
             frame = blurred
         }
-        encoder.encode(frame, at: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+        encoder.encode(frame, at: CMSampleBufferGetPresentationTimeStamp(sampleBuffer), outline: outline)
     }
 }

@@ -16,6 +16,7 @@ internal sealed class Look
     public int Lens { get; set; }
     public bool BlurBackground { get; set; }
     public int BlurStrength { get; set; } = 50;
+    public string Background { get; set; } = "";
     public string Filter { get; set; } = "";
     public int FilterStrength { get; set; } = 100;
     public int Contrast { get; set; }
@@ -44,6 +45,7 @@ internal sealed class Look
         Lens = s.Lens,
         BlurBackground = s.BlurBackground,
         BlurStrength = s.BlurStrength,
+        Background = s.Background,
         Filter = s.Filter,
         FilterStrength = s.FilterStrength,
         Contrast = s.Contrast,
@@ -69,6 +71,7 @@ internal sealed class Look
         s.Lens = Lens;
         s.BlurBackground = BlurBackground;
         s.BlurStrength = BlurStrength;
+        s.Background = Background ?? "";
         s.Filter = Filter ?? "";
         s.FilterStrength = FilterStrength;
         s.Contrast = Contrast;

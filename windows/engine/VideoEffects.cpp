@@ -4,6 +4,7 @@
 
 #include <d3dcompiler.h>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 using Microsoft::WRL::ComPtr;
@@ -34,14 +35,21 @@ namespace
         float gradeOn;      // 0: leave the colours exactly as they are
         float pad2[2];
         float badge[4];     // where the badge goes in the output: x, y, w, h; w = 0 hides it
+        float outlineTexel[2]; // 1 / outline size
+        float backgroundOn;    // 1: show the background picture instead of the room
+        float hasOutline;      // 0: nobody is known to be in this frame, so the background covers all of it
+        float backgroundLod;   // detail level that fits the output size
+        float pad3[3];
     };
-    static_assert(sizeof(Constants) == 192);
+    static_assert(sizeof(Constants) == 224);
 
     const char ShaderSource[] = R"hlsl(
 Texture2D<float>  InY  : register(t0);
 Texture2D<float2> InUV : register(t1);
 Texture3D<float4> Lut  : register(t2);
 Texture2D<float4> BadgeImage : register(t3); // premultiplied alpha
+Texture2D<float4> Background : register(t4);
+Texture2D<float>  Outline : register(t5);    // covers the whole input picture
 SamplerState Linear    : register(s0);
 
 cbuffer Params : register(b0)
@@ -65,6 +73,11 @@ cbuffer Params : register(b0)
     float  GradeOn;
     float2 Pad2;
     float4 Badge;
+    float2 OutlineTexel;
+    float  BackgroundOn;
+    float  HasOutline;
+    float  BackgroundLod;
+    float3 Pad3;
 };
 
 // Keep samples inside the visible picture: decoded textures can have padding rows (e.g. 1088 for
@@ -149,6 +162,48 @@ float3 Grade(float y, float2 cbcr, float2 p)
     return c * (1 - Vignette * 0.8 * smoothstep(0.35, 1.05, corner));
 }
 
+// How much of the person (1) or the background (0) to show. The outline is much coarser than the
+// picture, so near its edge every pixel sides with the outline of similarly bright neighbours: that
+// follows hair and shoulders. The edge is then pulled in a little, so no rim of the room stays visible.
+float PersonAt(float2 p)
+{
+    if (HasOutline < 0.5) return 0;
+    float m = Outline.SampleLevel(Linear, p, 0);
+    // Is an edge nearby? The outline can be off by a few of its pixels, so look that far.
+    float low = m, high = m;
+    [unroll] for (int k = 0; k < 8; k++)
+    {
+        float a = k * 0.7853982;
+        float s = Outline.SampleLevel(Linear, p + float2(cos(a), sin(a)) * OutlineTexel * 3, 0);
+        low = min(low, s);
+        high = max(high, s);
+    }
+    if (low < 0.98 && high > 0.02)
+    {
+        float here = InY.SampleLevel(Linear, ClampY(p * UVScale), 0);
+        float sum = 0, weight = 0;
+        [unroll] for (int j = -2; j <= 2; j++)
+        [unroll] for (int i = -2; i <= 2; i++)
+        {
+            float2 q = p + float2(i, j) * OutlineTexel * 1.6;
+            float d = (InY.SampleLevel(Linear, ClampY(q * UVScale), 0) - here) * 9;
+            float w = exp(-d * d - (i * i + j * j) * 0.12);
+            sum += w * Outline.SampleLevel(Linear, q, 0);
+            weight += w;
+        }
+        m = sum / weight;
+    }
+    return smoothstep(0.35, 0.9, m);
+}
+
+// The background is placed in the output, so mirroring and zooming don't change it.
+float3 BackgroundAt(float2 outUV, float extraLod)
+{
+    float3 c = Background.SampleLevel(Linear, outUV, BackgroundLod + extraLod).rgb;
+    float y = dot(c, float3(0.2126, 0.7152, 0.0722));
+    return float3(y * 219 + 16, float2((c.b - y) / 1.8556, (c.r - y) / 1.5748) * 224 + 128) / 255;
+}
+
 // The badge is placed in the output, so mirroring, zooming and colours don't change it.
 float4 BadgeAt(float2 outUV)
 {
@@ -161,7 +216,16 @@ float4 BadgeAt(float2 outUV)
 float PictureY(VSOut i)
 {
     float2 p;
-    if (!MapToInput(i.uv, p)) return 16.0 / 255;
+    bool inside = MapToInput(i.uv, p);
+    float person = 1;
+    float3 behind = 0;
+    if (BackgroundOn > 0.5)
+    {
+        person = inside ? PersonAt(p) : 0;
+        behind = BackgroundAt(i.uv, 0);
+        if (person <= 0) return GradeOn > 0.5 ? (dot(Grade(behind.x, behind.yz, p), float3(0.2126, 0.7152, 0.0722)) * 219 + 16) / 255 : behind.x;
+    }
+    else if (!inside) return 16.0 / 255;
     float2 t = p * UVScale;
     float y = InY.SampleLevel(Linear, ClampY(t), 0);
 
@@ -190,7 +254,8 @@ float PictureY(VSOut i)
             y = lerp(y, sum / weight, saturate(mask));
         }
     }
-    if (GradeOn > 0.5) y = (dot(Grade(y, Chroma(p), p), float3(0.2126, 0.7152, 0.0722)) * 219 + 16) / 255;
+    y = lerp(behind.x, y, person);
+    if (GradeOn > 0.5) y = (dot(Grade(y, lerp(behind.yz, Chroma(p), person), p), float3(0.2126, 0.7152, 0.0722)) * 219 + 16) / 255;
     return y;
 }
 
@@ -204,11 +269,20 @@ float PS_Y(VSOut i) : SV_Target
 float2 PictureUV(VSOut i)
 {
     float2 p;
-    if (!MapToInput(i.uv, p)) return float2(0.5, 0.5);
-    float2 cbcr = Chroma(p);
+    bool inside = MapToInput(i.uv, p);
+    if (BackgroundOn < 0.5 && !inside) return float2(0.5, 0.5);
+    float person = 1;
+    float3 behind = 0;
+    if (BackgroundOn > 0.5)
+    {
+        person = inside ? PersonAt(p) : 0;
+        behind = BackgroundAt(i.uv, 1);
+    }
+    float2 cbcr = lerp(behind.yz, Chroma(p), person);
     if (GradeOn > 0.5)
     {
-        float3 c = Grade(InY.SampleLevel(Linear, ClampY(p * UVScale), 0), cbcr, p);
+        float luma = lerp(behind.x, InY.SampleLevel(Linear, ClampY(p * UVScale), 0), person);
+        float3 c = Grade(luma, cbcr, p);
         float y = dot(c, float3(0.2126, 0.7152, 0.0722));
         cbcr = (float2((c.b - y) / 1.8556, (c.r - y) / 1.5748) * 224 + 128) / 255;
     }
@@ -409,6 +483,58 @@ HRESULT VideoEffects::EnsureLut(const std::shared_ptr<const ColorLut>& lut)
     return hr;
 }
 
+HRESULT VideoEffects::EnsureBackground(const std::shared_ptr<const BackgroundImage>& image)
+{
+    if (image == m_background) return S_OK;
+    m_backgroundView.Reset();
+    m_background.reset();
+    if (!image) return S_OK;
+
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = image->width;
+    desc.Height = image->height;
+    desc.MipLevels = 0; // all of them: the picture can be larger than the output
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+    desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+    ComPtr<ID3D11Texture2D> texture;
+    HRESULT hr = m_gpu->Device()->CreateTexture2D(&desc, nullptr, &texture);
+    if (SUCCEEDED(hr)) hr = m_gpu->Device()->CreateShaderResourceView(texture.Get(), nullptr, &m_backgroundView);
+    if (FAILED(hr)) return hr;
+    m_gpu->Context()->UpdateSubresource(texture.Get(), 0, nullptr, image->bgra.data(), image->width * 4, 0);
+    m_gpu->Context()->GenerateMips(m_backgroundView.Get());
+    m_background = image;
+    return S_OK;
+}
+
+HRESULT VideoEffects::UploadOutline(const Outline& outline)
+{
+    if (!m_outline || m_outlineW != outline.width || m_outlineH != outline.height)
+    {
+        m_outlineView.Reset();
+        HRESULT hr = CreateTexture(m_gpu->Device(), outline.width, outline.height, DXGI_FORMAT_R8_UNORM, D3D11_USAGE_DYNAMIC,
+                                   D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_WRITE, m_outline);
+        if (SUCCEEDED(hr)) hr = m_gpu->Device()->CreateShaderResourceView(m_outline.Get(), nullptr, &m_outlineView);
+        if (FAILED(hr))
+        {
+            m_outline.Reset();
+            return hr;
+        }
+        m_outlineW = outline.width;
+        m_outlineH = outline.height;
+    }
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    HRESULT hr = m_gpu->Context()->Map(m_outline.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+    if (FAILED(hr)) return hr;
+    for (UINT y = 0; y < outline.height; ++y)
+        memcpy(static_cast<uint8_t*>(mapped.pData) + size_t(y) * mapped.RowPitch, outline.pixels.data() + size_t(y) * outline.width, outline.width);
+    m_gpu->Context()->Unmap(m_outline.Get(), 0);
+    return S_OK;
+}
+
 // Draws the badge at the size this output needs, so its text stays sharp.
 HRESULT VideoEffects::EnsureBadge()
 {
@@ -442,9 +568,22 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
 
     HRESULT hr = Upload(frame);
     if (SUCCEEDED(hr)) hr = EnsureLut(params.effects.lut);
+    if (SUCCEEDED(hr)) hr = EnsureBackground(params.effects.background);
     if (FAILED(hr)) return hr;
 
     Constants c{};
+    if (m_background)
+    {
+        c.backgroundOn = 1;
+        c.backgroundLod = std::max(0.0f, std::log2(static_cast<float>(m_background->width) / m_outW));
+        const Outline* outline = params.outline;
+        if (outline && outline->width > 0 && SUCCEEDED(UploadOutline(*outline)))
+        {
+            c.hasOutline = 1;
+            c.outlineTexel[0] = 1.0f / outline->width;
+            c.outlineTexel[1] = 1.0f / outline->height;
+        }
+    }
     c.crop[0] = params.crop.x;
     c.crop[1] = params.crop.y;
     c.crop[2] = params.crop.w;
@@ -525,8 +664,9 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     context->VSSetShader(m_vs.Get(), nullptr, 0);
     ID3D11Buffer* buffers[] = { m_constants.Get() };
     context->PSSetConstantBuffers(0, 1, buffers);
-    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get(), m_lutView.Get(), m_badgeView.Get() };
-    context->PSSetShaderResources(0, 4, views);
+    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get(), m_lutView.Get(), m_badgeView.Get(),
+                                          m_backgroundView.Get(), m_outlineView.Get() };
+    context->PSSetShaderResources(0, 6, views);
     ID3D11SamplerState* samplers[] = { m_sampler.Get() };
     context->PSSetSamplers(0, 1, samplers);
     context->RSSetState(nullptr);
@@ -550,8 +690,8 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
 
     ID3D11RenderTargetView* none[] = { nullptr };
     context->OMSetRenderTargets(1, none, nullptr);
-    ID3D11ShaderResourceView* noViews[] = { nullptr, nullptr, nullptr, nullptr };
-    context->PSSetShaderResources(0, 4, noViews);
+    ID3D11ShaderResourceView* noViews[6] = {};
+    context->PSSetShaderResources(0, 6, noViews);
 
     context->CopyResource(m_readY.Get(), m_outY.Get());
     context->CopyResource(m_readUV.Get(), m_outUV.Get());

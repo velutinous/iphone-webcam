@@ -175,7 +175,7 @@ internal sealed class AppController
         Engine.SetHardwareDecode(Settings.HardwareDecode);
         ApplyFormat();
         ApplyPicture();
-        ApplyBlur();
+        ApplyBackground();
         Engine.SetBadge(Settings.ShowBadge);
         ApplyColor();
         ApplyEffects();
@@ -223,10 +223,17 @@ internal sealed class AppController
         ApplyPicture();
     }
 
-    /// <summary>Sends the background blur to the iPhone (now and on every connection) and schedules a save.</summary>
-    public void ApplyBlur()
+    private string _activeBackground = "";
+
+    /// <summary>Shows the room, blurs it (on the iPhone) or puts a picture in its place, and schedules a save.
+    /// The order matters: whatever hides the room next is there before the current one goes.</summary>
+    public void ApplyBackground()
     {
-        Engine.SetBackgroundBlur(Settings.BlurBackground ? Math.Clamp(Settings.BlurStrength, 1, 100) : 0);
+        string background = Settings.Background;
+        if (background.Length > 0 && background != _activeBackground) BackgroundItem.Use(background);
+        Engine.SetBackgroundBlur(background.Length == 0 && Settings.BlurBackground ? Math.Clamp(Settings.BlurStrength, 1, 100) : 0);
+        if (background.Length == 0) BackgroundItem.Use("");
+        _activeBackground = background;
         ScheduleSave();
     }
 
@@ -252,7 +259,7 @@ internal sealed class AppController
         look.CopyTo(Settings);
         Engine.ResetFraming(); // a look doesn't include a "Frame me" crop
         ApplyPicture();
-        ApplyBlur();
+        ApplyBackground();
         ApplyColor();
         ApplyEffects();
     }

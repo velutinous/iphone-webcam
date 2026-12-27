@@ -138,6 +138,20 @@ VELVET_API BOOL __stdcall VELVET_FocusAt(float x, float y);
 // Remembered and sent like the picture settings.
 VELVET_API void __stdcall VELVET_SetBackgroundBlur(int32_t strength);
 
+// Shows a picture instead of the room, behind the people in the iPhone's picture. Built-in scenes are
+// numbered from 1; GetBackgroundName returns NULL past the last one. The iPhone finds the people; a
+// frame it can't do that for shows only the background. 0 = the room again; when switching to blur,
+// set the blur first: the background then stays until blurred frames arrive.
+VELVET_API const wchar_t* __stdcall VELVET_GetBackgroundName(int32_t id);
+VELVET_API BOOL __stdcall VELVET_SetBackground(int32_t id);
+// Same with a picture file. If it can't be used, nothing changes, FALSE is returned and error gets a
+// message for the user.
+VELVET_API BOOL __stdcall VELVET_SetBackgroundFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity);
+// Checks a picture file without using it.
+VELVET_API BOOL __stdcall VELVET_CheckBackgroundFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity);
+// TRUE when a background is on, but the iPhone app is too old to say where the people are.
+VELVET_API BOOL __stdcall VELVET_IsOutlineMissing();
+
 // Copies up to capacity discovered phones; returns the total number found.
 VELVET_API int32_t __stdcall VELVET_GetDevices(VELVET_DEVICE* devices, int32_t capacity);
 // Clears the device list and restarts discovery.

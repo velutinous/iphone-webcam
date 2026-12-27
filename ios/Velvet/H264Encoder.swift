@@ -6,8 +6,8 @@ import VideoToolbox
 /// Keyframes are prefixed with SPS/PPS so a receiver can start decoding at any keyframe.
 /// The session is sized from the incoming frames and recreated if the resolution changes.
 final class H264Encoder {
-    /// Called on VideoToolbox's callback thread with (annexBData, isKeyFrame).
-    var onEncodedFrame: ((Data, Bool) -> Void)?
+    /// Called on VideoToolbox's callback thread with (annexBData, isKeyFrame, outline given to `encode`).
+    var onEncodedFrame: ((Data, Bool, Data?) -> Void)?
     /// Called when a session is (re)created, with the encoded width, height and frame rate.
     var onResolutionChange: ((Int32, Int32, Int) -> Void)?
 
@@ -103,8 +103,8 @@ final class H264Encoder {
         return newSession
     }
 
-    /// Must be called from a single (capture) queue.
-    func encode(_ imageBuffer: CVPixelBuffer, at time: CMTime) {
+    /// Must be called from a single (capture) queue. `outline` is handed on with the encoded frame.
+    func encode(_ imageBuffer: CVPixelBuffer, at time: CMTime, outline: Data? = nil) {
         let frameWidth = Int32(CVPixelBufferGetWidth(imageBuffer))
         let frameHeight = Int32(CVPixelBufferGetHeight(imageBuffer))
 
@@ -142,7 +142,7 @@ final class H264Encoder {
         ) { [weak self] status, _, encoded in
             guard status == noErr, let encoded, let self else { return }
             if let result = Self.annexB(from: encoded) {
-                self.onEncodedFrame?(result.data, result.isKeyFrame)
+                self.onEncodedFrame?(result.data, result.isKeyFrame, outline)
             }
         }
     }

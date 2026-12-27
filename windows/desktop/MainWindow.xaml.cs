@@ -241,6 +241,7 @@ public partial class MainWindow : FluentWindow
         // Effects
         EffectsInfoBar.IsOpen = s.EffectsAvailable == 0;
         bool effects = s.EffectsAvailable != 0;
+        OutlineInfoBar.IsOpen = streaming && effects && Engine.IsOutlineMissing();
         AutoFrameSwitch.IsEnabled = RetouchSwitch.IsEnabled = FrameOnceButton.IsEnabled = ResetFramingButton.IsEnabled = effects;
         if (AutoFrameSwitch.IsChecked != Settings.AutoFraming)
         {
@@ -460,9 +461,7 @@ public partial class MainWindow : FluentWindow
         RetouchSwitch.IsChecked = Settings.IsRetouchOn;
         RednessSlider.Value = Settings.RednessReduction;
         SmoothingSlider.Value = Settings.SkinSmoothing;
-        BlurSwitch.IsChecked = Settings.BlurBackground;
-        BlurSlider.Value = Settings.BlurStrength;
-        BlurSlider.IsEnabled = Settings.BlurBackground;
+        LoadBackgroundControls();
         LoadPictureControls();
         LoadColorControls();
         _initializing = wasInitializing;
@@ -578,7 +577,10 @@ public partial class MainWindow : FluentWindow
 
     private void OnFileDrop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] files) ImportFilters(files);
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        string[] pictures = files.Where(BackgroundItem.IsPicture).ToArray(), others = files.Except(pictures).ToArray();
+        if (pictures.Length > 0) ImportBackgrounds(pictures);
+        if (others.Length > 0) ImportFilters(others);
     }
 
     private void OnHelpClick(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke("Help");
@@ -654,18 +656,87 @@ public partial class MainWindow : FluentWindow
         ShowLooks(null);
     }
 
-    private void OnBlurChanged(object sender, RoutedEventArgs e) => SaveBlurControls();
+    private void LoadBackgroundControls()
+    {
+        bool wasInitializing = _initializing;
+        _initializing = true;
+        List<BackgroundItem> items = BackgroundItem.All();
+        string id = Settings.Background.Length > 0 ? Settings.Background : Settings.BlurBackground ? BackgroundItem.Blur.Id : "";
+        BackgroundCombo.ItemsSource = items;
+        BackgroundCombo.SelectedItem = items.Find(b => b.Id == id) ?? items.Find(b => b.Id == BackgroundItem.Fallback);
+        BlurSlider.Value = Settings.BlurStrength;
+        _initializing = wasInitializing;
+        UpdateBackgroundControls();
+    }
 
-    private void OnBlurSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => SaveBlurControls();
+    private void UpdateBackgroundControls()
+    {
+        var item = BackgroundCombo.SelectedItem as BackgroundItem;
+        DeleteBackgroundButton.IsEnabled = item?.IsFile == true;
+        BlurPanel.Visibility = item == BackgroundItem.Blur ? Visibility.Visible : Visibility.Collapsed;
+    }
 
-    private void SaveBlurControls()
+    private void OnBackgroundSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || BackgroundCombo.SelectedItem is not BackgroundItem item) return;
+        BackgroundError.IsOpen = false;
+        UseBackground(item);
+    }
+
+    private void UseBackground(BackgroundItem item)
+    {
+        Settings.BlurBackground = item == BackgroundItem.Blur;
+        Settings.Background = item == BackgroundItem.Blur ? "" : item.Id;
+        LeaveLook();
+        UpdateBackgroundControls();
+        _controller.ApplyBackground();
+    }
+
+    private void OnBlurSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_initializing) return;
-        Settings.BlurBackground = BlurSwitch.IsChecked == true;
         Settings.BlurStrength = (int)Math.Round(BlurSlider.Value);
-        BlurSlider.IsEnabled = Settings.BlurBackground;
         LeaveLook();
-        _controller.ApplyBlur();
+        _controller.ApplyBackground();
+    }
+
+    private void OnImportBackgroundClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Add background pictures",
+            Filter = "Pictures|*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.heic;*.tif;*.tiff|All files (*.*)|*.*",
+            Multiselect = true,
+        };
+        if (dialog.ShowDialog(this) == true) ImportBackgrounds(dialog.FileNames);
+    }
+
+    /// <summary>Adds the pictures and switches to the last one that works.</summary>
+    private void ImportBackgrounds(string[] files)
+    {
+        BackgroundItem? added = null;
+        string? problem = null;
+        foreach (string file in files)
+        {
+            BackgroundItem? item = BackgroundItem.Import(file, out string? error);
+            if (item != null) added = item;
+            else problem = $"{System.IO.Path.GetFileName(file)}: {error}";
+        }
+        BackgroundError.Message = problem ?? "";
+        BackgroundError.IsOpen = problem != null;
+        if (added == null) return;
+        UseBackground(added);
+        LoadBackgroundControls();
+    }
+
+    private void OnDeleteBackgroundClick(object sender, RoutedEventArgs e)
+    {
+        if (BackgroundCombo.SelectedItem is not BackgroundItem { IsFile: true } item) return;
+        item.Delete();
+        Settings.Background = BackgroundItem.Fallback; // not the room: that would show it without asking
+        LoadBackgroundControls();
+        LeaveLook();
+        _controller.ApplyBackground();
     }
 
     private void LoadPictureControls()

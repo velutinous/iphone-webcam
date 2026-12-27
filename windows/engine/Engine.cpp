@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -35,12 +36,15 @@ namespace
 {
     constexpr uint8_t MessageVideo = 1;
     constexpr uint8_t MessageFaces = 2;
+    constexpr uint8_t MessageOutline = 3; // belongs to the next video message
     constexpr uint8_t RequestKeyFrame = 'K';
     constexpr uint32_t MaxMessageSize = 16 * 1024 * 1024;
     constexpr auto ReconnectDelay = std::chrono::seconds(2);
     constexpr ULONGLONG FaceDataMaxAgeMs = 1000;
     constexpr ULONGLONG FrameOnceTimeoutMs = 3000;
     constexpr uint8_t MaxFacesPerMessage = 8;
+    constexpr ULONGLONG LeaveBackgroundMs = 500;
+    constexpr ULONGLONG OutlineExpectedMs = 3000;
 
     template <size_t N>
     void CopyString(wchar_t (&dst)[N], const std::wstring& src)
@@ -171,6 +175,8 @@ public:
     HRESULT SetFormats(const vcam::CameraFormat& capture, const vcam::CameraFormat& output);
     void SetPicture(const VELVET_PICTURE& picture);
     void SetBackgroundBlur(int32_t strength);
+    void SetBackground(std::shared_ptr<const BackgroundImage> image);
+    bool IsOutlineMissing();
     void SetFocus(int32_t distance);
     bool FocusAt(float x, float y);
 
@@ -196,6 +202,7 @@ private:
     static bool SendFormatCommand(SOCKET s, const vcam::CameraFormat& format);
     static bool SendPictureCommand(SOCKET s, const VELVET_PICTURE& picture);
     static bool SendBlurCommand(SOCKET s, int32_t strength);
+    static bool SendOutlineCommand(SOCKET s, bool wanted);
     static bool SendFocusCommand(SOCKET s, int32_t distance);
     HRESULT CreateCameraLocked();
     void CameraMaintenanceLoop();
@@ -227,6 +234,10 @@ private:
     std::mutex m_colorLock; // m_lut and m_color
     std::shared_ptr<const ColorLut> m_lut;
     ColorSettings m_color;
+    std::shared_ptr<const BackgroundImage> m_background; // under m_colorLock, like the next three
+    std::shared_ptr<const BackgroundImage> m_leaving;    // still shown until the iPhone's blurred frames arrive
+    ULONGLONG m_leavingSince = 0;
+    ULONGLONG m_outlineExpectedSince = 0; // 0: no background, not streaming, or outlines do arrive
     NormRect m_shownCrop; // part of the iPhone's picture on screen; also under m_colorLock
     // width << 32 | height << 16 | fps
     std::atomic<uint64_t> m_outputFormat{ Pack(vcam::DefaultFormat) };
@@ -389,6 +400,39 @@ void Engine::SetBackgroundBlur(int32_t strength)
     std::lock_guard lock(m_lock);
     m_blur = std::clamp(strength, 0, 100);
     if (m_socket != INVALID_SOCKET) SendBlurCommand(m_socket, m_blur);
+}
+
+bool Engine::SendOutlineCommand(SOCKET s, bool wanted)
+{
+    // 'M' | 1 = send the outline of the people with every frame. The high bit is explained in SendPictureCommand.
+    const uint8_t command[2] = { 'M', static_cast<uint8_t>(0x80 | (wanted ? 1 : 0)) };
+    return send(s, reinterpret_cast<const char*>(command), sizeof(command), 0) == sizeof(command);
+}
+
+void Engine::SetBackground(std::shared_ptr<const BackgroundImage> image)
+{
+    std::lock_guard lock(m_lock);
+    bool was, is = image != nullptr;
+    {
+        std::lock_guard color(m_colorLock);
+        was = m_background != nullptr;
+        // From a background to blur: frames that aren't blurred yet are still on their way.
+        if (was && !is && m_blur > 0)
+        {
+            m_leaving = m_background;
+            m_leavingSince = GetTickCount64();
+        }
+        else if (is || m_blur == 0) m_leaving.reset(); // else keep it: the blur strength may be changing meanwhile
+        m_background = std::move(image);
+        if (was != is) m_outlineExpectedSince = is && m_socket != INVALID_SOCKET ? GetTickCount64() : 0;
+    }
+    if (was != is && m_socket != INVALID_SOCKET) SendOutlineCommand(m_socket, is);
+}
+
+bool Engine::IsOutlineMissing()
+{
+    std::lock_guard lock(m_colorLock);
+    return m_outlineExpectedSince != 0 && GetTickCount64() - m_outlineExpectedSince > OutlineExpectedMs;
 }
 
 bool Engine::SendFocusCommand(SOCKET s, int32_t distance)
@@ -685,9 +729,32 @@ std::wstring Engine::Stream(SOCKET s)
         SendPictureCommand(s, m_picture);
         SendBlurCommand(s, m_blur);
         SendFocusCommand(s, m_focus);
+        std::lock_guard color(m_colorLock);
+        SendOutlineCommand(s, m_background != nullptr);
+        m_outlineExpectedSince = m_background ? GetTickCount64() : 0;
     }
 
-    auto writeFallback = [&](const DecodedFrame& frame) {
+    // Outlines wait here for their frame, because the decoder can hold frames back.
+    std::unique_ptr<Outline> nextOutline;
+    std::deque<std::pair<LONGLONG, std::unique_ptr<Outline>>> outlines;
+    std::vector<uint8_t> blank;
+
+    // Without the effects there is no way to cut people out, so a background hides the whole picture.
+    auto writeFallback = [&](const DecodedFrame& frame, bool hidden) {
+        if (hidden)
+        {
+            const size_t pixels = size_t(frame.width) * frame.height;
+            blank.assign(pixels * 3 / 2, 128);
+            std::fill_n(blank.begin(), pixels, uint8_t(16));
+            DecodedFrame black;
+            black.y = blank.data();
+            black.uv = blank.data() + pixels;
+            black.pitch = static_cast<LONG>(frame.width);
+            black.width = frame.width;
+            black.height = frame.height;
+            m_writer.Write(black);
+            return;
+        }
         if (frame.texture) decoder.ReadBack(frame, [&](const DecodedFrame& cpu) { m_writer.Write(cpu); });
         else m_writer.Write(frame);
     };
@@ -717,9 +784,25 @@ std::wstring Engine::Stream(SOCKET s)
             appliedFormat = format;
         }
 
+        // The outline that came with this frame. Never one of another frame: that would show the room.
+        std::unique_ptr<Outline> outline;
+        while (!outlines.empty() && outlines.front().first <= frame.timestamp)
+        {
+            if (outlines.front().first == frame.timestamp) outline = std::move(outlines.front().second);
+            outlines.pop_front();
+        }
+
+        std::shared_ptr<const BackgroundImage> background;
+        {
+            std::lock_guard lock(m_colorLock);
+            if (outline) m_outlineExpectedSince = 0;
+            if (m_leaving && !outline && GetTickCount64() - m_leavingSince > LeaveBackgroundMs) m_leaving.reset();
+            background = m_background ? m_background : m_leaving;
+        }
+
         if (!m_effects.IsReady())
         {
-            writeFallback(frame);
+            writeFallback(frame, background != nullptr);
             return;
         }
 
@@ -756,6 +839,8 @@ std::wstring Engine::Stream(SOCKET s)
         params.crop = m_tracker.Update(predicted, fresh, static_cast<FramingMode>(m_framingMode.load()), m_tightness, dt);
         params.effects.mirror = m_mirror;
         params.effects.badge = m_badge;
+        params.effects.background = background;
+        params.outline = outline.get();
         params.effects.rotate180 = m_rotate180;
         params.effects.redness = m_redness;
         params.effects.smoothing = m_smoothing;
@@ -771,7 +856,7 @@ std::wstring Engine::Stream(SOCKET s)
         HRESULT result = m_effects.Process(frame, params, [&](const uint8_t* y, UINT yPitch, const uint8_t* uv, UINT uvPitch) {
             m_writer.WriteOutput(y, yPitch, uv, uvPitch);
         });
-        if (FAILED(result)) writeFallback(frame);
+        if (FAILED(result)) writeFallback(frame, background != nullptr);
     };
 
     for (;;)
@@ -786,6 +871,11 @@ std::wstring Engine::Stream(SOCKET s)
 
         if (header[4] == MessageVideo && !message.empty())
         {
+            if (nextOutline)
+            {
+                outlines.emplace_back(timestamp, std::move(nextOutline));
+                if (outlines.size() > 64) outlines.pop_front();
+            }
             hr = decoder.Decode(message.data(), message.size(), timestamp, onFrame);
             timestamp += 333'333;
             if (FAILED(hr) && GetTickCount64() - lastKeyFrameRequest > 1000)
@@ -793,6 +883,12 @@ std::wstring Engine::Stream(SOCKET s)
                 lastKeyFrameRequest = GetTickCount64();
                 send(s, reinterpret_cast<const char*>(&RequestKeyFrame), 1, 0);
             }
+        }
+        else if (header[4] == MessageOutline)
+        {
+            // A damaged one stays empty: then the background covers this frame.
+            nextOutline = std::make_unique<Outline>();
+            ReadOutline(message.data(), message.size(), *nextOutline);
         }
         else if (header[4] == MessageFaces && !message.empty())
         {
@@ -904,6 +1000,32 @@ VELVET_API HRESULT __stdcall VELVET_SetFormats(int32_t captureWidth, int32_t cap
         { static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(fps) });
 }
 VELVET_API void __stdcall VELVET_SetBackgroundBlur(int32_t strength) { TheEngine().SetBackgroundBlur(strength); }
+VELVET_API const wchar_t* __stdcall VELVET_GetBackgroundName(int32_t id) { return background::SceneName(id); }
+VELVET_API BOOL __stdcall VELVET_SetBackground(int32_t id)
+{
+    auto image = background::Scene(id);
+    if (!image && id != 0) return FALSE; // keep hiding the room
+    TheEngine().SetBackground(image);
+    return TRUE;
+}
+static BOOL LoadBackground(const wchar_t* path, wchar_t* error, int32_t errorCapacity, bool use)
+{
+    std::wstring message;
+    std::shared_ptr<const BackgroundImage> image;
+    if (path) RunOnMta([&] { image = background::Load(path, message); });
+    if (image && use) TheEngine().SetBackground(image);
+    if (error && errorCapacity > 0) wcsncpy_s(error, errorCapacity, message.c_str(), _TRUNCATE);
+    return image != nullptr;
+}
+VELVET_API BOOL __stdcall VELVET_SetBackgroundFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity)
+{
+    return LoadBackground(path, error, errorCapacity, true);
+}
+VELVET_API BOOL __stdcall VELVET_CheckBackgroundFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity)
+{
+    return LoadBackground(path, error, errorCapacity, false);
+}
+VELVET_API BOOL __stdcall VELVET_IsOutlineMissing() { return TheEngine().IsOutlineMissing(); }
 VELVET_API void __stdcall VELVET_SetFocus(int32_t distance) { TheEngine().SetFocus(distance); }
 VELVET_API BOOL __stdcall VELVET_FocusAt(float x, float y) { return TheEngine().FocusAt(x, y) ? TRUE : FALSE; }
 VELVET_API const wchar_t* __stdcall VELVET_GetFilterName(int32_t id) { return colorlut::FilterName(id); }

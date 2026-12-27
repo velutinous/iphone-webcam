@@ -22,6 +22,7 @@ struct DecodedFrame
     UINT subresource = 0;
     UINT32 width = 0;  // visible width
     UINT32 height = 0; // visible height
+    LONGLONG timestamp = 0; // as given to Decode for the data this frame came from
 };
 
 // Wraps the built-in Microsoft H.264 decoder MFT; input is Annex B access units, output NV12.
