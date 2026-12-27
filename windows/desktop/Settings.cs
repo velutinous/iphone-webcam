@@ -35,7 +35,7 @@ internal sealed class Settings
     /// <summary>Focus by hand with <see cref="FocusDistance"/>; wins over <see cref="LockFocus"/>.</summary>
     public bool ManualFocus { get; set; }
     /// <summary>0 = near, 100 = far.</summary>
-    public int FocusDistance { get; set; } = 50;
+    public int FocusDistance { get; set; } = 80;
     /// <summary>0 = main, 1 = ultra-wide, 2 = telephoto.</summary>
     public int Lens { get; set; }
     public bool BlurBackground { get; set; }

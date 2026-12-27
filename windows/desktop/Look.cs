@@ -12,7 +12,7 @@ internal sealed class Look
     public int Warmth { get; set; } = 50;
     public bool LockFocus { get; set; }
     public bool ManualFocus { get; set; }
-    public int FocusDistance { get; set; } = 50;
+    public int FocusDistance { get; set; } = 80;
     public int Lens { get; set; }
     public bool BlurBackground { get; set; }
     public int BlurStrength { get; set; } = 50;
