@@ -219,18 +219,28 @@ void FrameWriter::UpdatePreview(const uint8_t* y, const uint8_t* uv)
     constexpr uint32_t PW = VELVET_PREVIEW_WIDTH, PH = VELVET_PREVIEW_HEIGHT;
     const uint32_t W = m_width, H = m_height;
 
+    // Average four brightness samples per pixel; taking just one makes edges and small text jagged.
+    uint32_t left[PW], right[PW];
+    for (uint32_t px = 0; px < PW; ++px)
+    {
+        left[px] = (px * 4 + 1) * W / (PW * 4);
+        right[px] = (px * 4 + 3) * W / (PW * 4);
+    }
+
     std::lock_guard lock(m_previewLock);
     for (uint32_t py = 0; py < PH; ++py)
     {
         const uint32_t sy = (py * 2 + 1) * H / (PH * 2);
-        const uint8_t* yRow = y + static_cast<size_t>(sy) * W;
+        const uint8_t* top = y + static_cast<size_t>((py * 4 + 1) * H / (PH * 4)) * W;
+        const uint8_t* bottom = y + static_cast<size_t>((py * 4 + 3) * H / (PH * 4)) * W;
         const uint8_t* uvRow = uv + static_cast<size_t>(sy / 2) * W;
         uint8_t* out = m_preview.data() + static_cast<size_t>(py) * PW * 4;
         for (uint32_t px = 0; px < PW; ++px)
         {
             const uint32_t sx = (px * 2 + 1) * W / (PW * 2);
             // BT.709 limited range -> RGB
-            int c = (yRow[sx] - 16) * 298;
+            const int luma = (top[left[px]] + top[right[px]] + bottom[left[px]] + bottom[right[px]] + 2) / 4;
+            int c = (luma - 16) * 298;
             const uint8_t* chroma = uvRow + static_cast<size_t>(sx / 2) * 2;
             int d = chroma[0] - 128, e = chroma[1] - 128;
             out[px * 4 + 0] = Clamp((c + 541 * d + 128) >> 8);

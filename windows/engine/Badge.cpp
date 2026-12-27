@@ -28,10 +28,11 @@ namespace
     {
         BadgeImage image;
         const float scale = height / 100.0f;
-        const float textLeft = 98, rightPadding = 26;
-        FontFamily family(L"Segoe UI Semibold"), plain(L"Segoe UI");
-        if (!family.IsAvailable() || !plain.IsAvailable()) return image;
-        Font title(&family, 34, FontStyleRegular, UnitPixel), detail(&plain, 17.5f, FontStyleRegular, UnitPixel);
+        const float textLeft = 94, rightPadding = 22;
+        // Bold and solid white: thin or see-through letters smear when video apps compress the picture.
+        FontFamily bold(L"Segoe UI"), semibold(L"Segoe UI Semibold");
+        if (!bold.IsAvailable() || !semibold.IsAvailable()) return image;
+        Font title(&bold, 38, FontStyleBold, UnitPixel), detail(&semibold, 19, FontStyleRegular, UnitPixel);
         const wchar_t* titleText = L"Velvet";
         const wchar_t* detailText = L"Free iPhone webcam";
         const wchar_t* authorText = L"Made by Luca";
@@ -57,16 +58,16 @@ namespace
 
             GraphicsPath back;
             AddRoundedRect(back, RectF(0, 0, image.width / scale, 100), 26);
-            SolidBrush backBrush(Color(175, 22, 10, 15));
+            SolidBrush backBrush(Color(235, 22, 10, 15));
             g.FillPath(&backBrush, &back);
 
             // The logo, drawn on a 150-unit grid like the app icon.
             GraphicsState state = g.Save();
-            g.TranslateTransform(16, 18);
-            g.ScaleTransform(64 / 150.0f, 64 / 150.0f);
+            g.TranslateTransform(15, 17);
+            g.ScaleTransform(66 / 150.0f, 66 / 150.0f);
             GraphicsPath tile;
             AddRoundedRect(tile, RectF(0, 0, 150, 150), 34);
-            SolidBrush plum(Color(255, 0x4B, 0x15, 0x28)), peach(Color(255, 0xF0, 0x99, 0x7B));
+            SolidBrush plum(Color(255, 0x7A, 0x24, 0x42)), peach(Color(255, 0xF0, 0x99, 0x7B));
             g.FillPath(&plum, &tile);
             Pen pen(Color(255, 0xFB, 0xEA, 0xF0), 20);
             pen.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
@@ -76,10 +77,10 @@ namespace
             g.FillEllipse(&peach, 60, 33, 30, 30);
             g.Restore(state);
 
-            SolidBrush white(Color(255, 255, 255, 255)), soft(Color(215, 255, 255, 255));
-            g.DrawString(titleText, -1, &title, PointF(textLeft, 4), format, &white);
-            g.DrawString(detailText, -1, &detail, PointF(textLeft + 1, 46), format, &soft);
-            g.DrawString(authorText, -1, &detail, PointF(textLeft + 1, 68), format, &soft);
+            SolidBrush white(Color(255, 255, 255, 255));
+            g.DrawString(titleText, -1, &title, PointF(textLeft, -2), format, &white);
+            g.DrawString(detailText, -1, &detail, PointF(textLeft + 1, 44), format, &white);
+            g.DrawString(authorText, -1, &detail, PointF(textLeft + 1, 67), format, &white);
         }
 
         BitmapData data{};
