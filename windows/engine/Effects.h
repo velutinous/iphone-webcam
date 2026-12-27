@@ -1,5 +1,8 @@
 #pragma once
 
+#include "ColorLut.h"
+
+#include <memory>
 #include <vector>
 
 // Rectangle in normalized coordinates of the decoded video frame (0..1, origin top-left).
@@ -16,6 +19,8 @@ struct EffectSettings
     bool rotate180 = false;
     float redness = 0;   // 0..1: how much facial redness to remove
     float smoothing = 0; // 0..1: skin smoothing strength
+    ColorSettings color;
+    std::shared_ptr<const ColorLut> lut; // colour filter, or null
 };
 
 struct FrameParams

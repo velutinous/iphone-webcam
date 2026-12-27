@@ -11,7 +11,7 @@ class GpuDevice;
 
 // GPU pass that turns a decoded NV12 frame into the virtual camera's NV12 output (format chosen by the
 // user): framing crop + scaling, letterboxing, mirror/rotate and face retouching (skin smoothing on
-// luma, redness reduction on chroma), all in two pixel-shader passes.
+// luma, redness reduction on chroma) and colour grading with a 3D table, all in two pixel-shader passes.
 class VideoEffects
 {
 public:
@@ -28,6 +28,7 @@ private:
     HRESULT CreateOutputs(UINT width, UINT height);
     HRESULT EnsureInput(UINT width, UINT height);
     HRESULT Upload(const DecodedFrame& frame);
+    HRESULT EnsureLut(const std::shared_ptr<const ColorLut>& lut);
 
     GpuDevice* m_gpu = nullptr;
     bool m_ready = false;
@@ -44,6 +45,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_inputUpload; // NV12 staging for software-decoded frames
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_inputY;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_inputUV;
+
+    std::shared_ptr<const ColorLut> m_lut; // the table m_lutView holds
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_lutView;
 
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_outY;  // R8, full resolution
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_outUV; // R8G8, half resolution

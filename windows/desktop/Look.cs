@@ -20,6 +20,9 @@ internal sealed class Look
     public int RednessReduction { get; set; } = 50;
     public int SkinSmoothing { get; set; } = 30;
 
+    /// <summary>What screen readers announce in the list.</summary>
+    public override string ToString() => Name;
+
     public static Look From(string name, Settings s) => new()
     {
         Name = name,

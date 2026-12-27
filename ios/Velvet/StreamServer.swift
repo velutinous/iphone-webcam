@@ -18,6 +18,8 @@ final class StreamServer {
 
     var onStatusChange: ((String) -> Void)?
     var onClientChange: ((Bool) -> Void)?
+    /// Called when the PC connects: true over the USB cable, false over Wi-Fi.
+    var onLinkChange: ((Bool) -> Void)?
     var onKeyFrameRequested: (() -> Void)?
     /// Called on the server queue with (width, height, fps) requested by the PC.
     var onFormatRequested: ((Int, Int, Int) -> Void)?
@@ -65,7 +67,7 @@ final class StreamServer {
                 guard let self else { return }
                 switch state {
                 case .ready:
-                    self.onStatusChange?("Waiting for the PC to connect…")
+                    self.onStatusChange?("Waiting for your PC")
                 case .failed(let error):
                     self.onStatusChange?("Server error: \(error.localizedDescription). Restarting…")
                     self.listener?.cancel()
@@ -83,6 +85,16 @@ final class StreamServer {
         }
     }
 
+    /// Connections over the USB cable are handed over by iOS itself, so they come from this device.
+    private static func isCable(_ endpoint: NWEndpoint) -> Bool {
+        guard case .hostPort(let host, _) = endpoint else { return false }
+        switch host {
+        case .ipv4(let address): return address.isLoopback
+        case .ipv6(let address): return address.isLoopback || address.asIPv4?.isLoopback == true
+        default: return false
+        }
+    }
+
     private func accept(_ newConnection: NWConnection) {
         connection?.cancel()
         connection = newConnection
@@ -94,14 +106,15 @@ final class StreamServer {
             guard let self, let newConnection else { return }
             switch state {
             case .ready:
-                self.onStatusChange?("Streaming to \(Self.describe(newConnection.endpoint))")
+                self.onLinkChange?(Self.isCable(newConnection.endpoint))
+                self.onStatusChange?("Connected to your PC")
                 self.onClientChange?(true)
                 self.onKeyFrameRequested?()
             case .failed, .cancelled:
                 if self.connection === newConnection {
                     self.connection = nil
                     self.onClientChange?(false)
-                    self.onStatusChange?("PC disconnected. Waiting for the PC to connect…")
+                    self.onStatusChange?("Waiting for your PC")
                 }
             default:
                 break

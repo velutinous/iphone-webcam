@@ -156,6 +156,16 @@ public:
         m_redness = std::clamp(redness, 0.0f, 1.0f);
         m_smoothing = std::clamp(smoothing, 0.0f, 1.0f);
     }
+    void SetLut(std::shared_ptr<const ColorLut> lut)
+    {
+        std::lock_guard lock(m_colorLock);
+        m_lut = std::move(lut);
+    }
+    void SetColor(const ColorSettings& color)
+    {
+        std::lock_guard lock(m_colorLock);
+        m_color = color;
+    }
     HRESULT SetFormats(const vcam::CameraFormat& capture, const vcam::CameraFormat& output);
     void SetPicture(const VELVET_PICTURE& picture);
     void SetBackgroundBlur(int32_t strength);
@@ -208,6 +218,9 @@ private:
     std::atomic<float> m_tightness{ 0.5f };
     std::atomic<float> m_redness{ 0.0f };
     std::atomic<float> m_smoothing{ 0.0f };
+    std::mutex m_colorLock; // m_lut and m_color
+    std::shared_ptr<const ColorLut> m_lut;
+    ColorSettings m_color;
     // width << 32 | height << 16 | fps
     std::atomic<uint64_t> m_outputFormat{ Pack(vcam::DefaultFormat) };
     std::atomic<uint64_t> m_captureFormat{ Pack(vcam::DefaultFormat) };
@@ -691,6 +704,11 @@ std::wstring Engine::Stream(SOCKET s)
         params.effects.rotate180 = m_rotate180;
         params.effects.redness = m_redness;
         params.effects.smoothing = m_smoothing;
+        {
+            std::lock_guard lock(m_colorLock);
+            params.effects.lut = m_lut;
+            params.effects.color = m_color;
+        }
         params.faces = predicted;
         params.hasFaceInfo = phoneSendsFaces;
 
@@ -830,6 +848,32 @@ VELVET_API HRESULT __stdcall VELVET_SetFormats(int32_t captureWidth, int32_t cap
         { static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(fps) });
 }
 VELVET_API void __stdcall VELVET_SetBackgroundBlur(int32_t strength) { TheEngine().SetBackgroundBlur(strength); }
+VELVET_API const wchar_t* __stdcall VELVET_GetFilterName(int32_t id) { return colorlut::FilterName(id); }
+VELVET_API BOOL __stdcall VELVET_SetFilter(int32_t id)
+{
+    auto lut = colorlut::BuiltIn(id);
+    TheEngine().SetLut(lut);
+    return lut || id == 0;
+}
+VELVET_API BOOL __stdcall VELVET_SetFilterFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity)
+{
+    std::wstring message;
+    auto lut = path ? colorlut::Load(path, message) : nullptr;
+    if (lut) TheEngine().SetLut(lut);
+    if (error && errorCapacity > 0) wcsncpy_s(error, errorCapacity, message.c_str(), _TRUNCATE);
+    return lut != nullptr;
+}
+VELVET_API BOOL __stdcall VELVET_CheckFilterFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity)
+{
+    std::wstring message;
+    auto lut = path ? colorlut::Load(path, message) : nullptr;
+    if (error && errorCapacity > 0) wcsncpy_s(error, errorCapacity, message.c_str(), _TRUNCATE);
+    return lut != nullptr;
+}
+VELVET_API void __stdcall VELVET_SetColor(float strength, float contrast, float saturation, float vignette)
+{
+    TheEngine().SetColor({ strength, contrast, saturation, vignette });
+}
 VELVET_API void __stdcall VELVET_SetRetouch(float redness, float smoothing) { TheEngine().SetRetouch(redness, smoothing); }
 
 VELVET_API void __stdcall VELVET_SetPicture(const VELVET_PICTURE* picture)

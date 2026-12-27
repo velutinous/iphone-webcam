@@ -104,6 +104,17 @@ VELVET_API void __stdcall VELVET_FrameOnce();
 VELVET_API void __stdcall VELVET_ResetFraming();
 // Face retouching, each 0..1 (0 = off): reduce redness of the skin, smooth the skin.
 VELVET_API void __stdcall VELVET_SetRetouch(float redness, float smoothing);
+// Colour filters. Built-in filters are numbered from 1; GetFilterName returns NULL past the last one.
+VELVET_API const wchar_t* __stdcall VELVET_GetFilterName(int32_t id);
+// Uses a built-in filter (0 = none), or a colour table from a .cube file. If a file can't be used,
+// the current filter stays, FALSE is returned and error gets a message for the user.
+VELVET_API BOOL __stdcall VELVET_SetFilter(int32_t id);
+VELVET_API BOOL __stdcall VELVET_SetFilterFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity);
+// Checks a .cube file without using it.
+VELVET_API BOOL __stdcall VELVET_CheckFilterFile(const wchar_t* path, wchar_t* error, int32_t errorCapacity);
+// strength 0..1: how much of the filter to use; contrast and saturation -1..1 (0 = unchanged);
+// vignette 0..1: darker corners.
+VELVET_API void __stdcall VELVET_SetColor(float strength, float contrast, float saturation, float vignette);
 // Format the iPhone streams and the virtual camera offers. Supported: 3840x2160@30, 1920x1080@60/30,
 // 1280x720@60/30. Apps that already use the camera get the new format after reopening it.
 VELVET_API HRESULT __stdcall VELVET_SetOutputFormat(int32_t width, int32_t height, int32_t fps);

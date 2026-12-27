@@ -9,6 +9,10 @@ final class CameraController: NSObject, ObservableObject {
     @Published private(set) var ipAddress = ""
     @Published private(set) var usingFrontCamera = false
     @Published private(set) var resolution = ""
+    @Published private(set) var usesCable = false
+    @Published private(set) var isBlurring = false
+    @Published private(set) var isHot = false
+    @Published private(set) var cameraDenied = false
 
     let session = AVCaptureSession()
 
@@ -65,6 +69,10 @@ final class CameraController: NSObject, ObservableObject {
             self.clientLock.lock()
             self.blurStrength = strength
             self.clientLock.unlock()
+            DispatchQueue.main.async { self.isBlurring = strength > 0 }
+        }
+        server.onLinkChange = { [weak self] cable in
+            DispatchQueue.main.async { self?.usesCable = cable }
         }
         server.onStatusChange = { [weak self] text in
             DispatchQueue.main.async { self?.status = text }
@@ -76,6 +84,19 @@ final class CameraController: NSObject, ObservableObject {
             self.clientLock.unlock()
             DispatchQueue.main.async { self.isStreaming = connected }
         }
+        updateThermalState()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(thermalStateChanged), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+    }
+
+    /// Posted on any queue.
+    @objc private func thermalStateChanged() {
+        DispatchQueue.main.async { self.updateThermalState() }
+    }
+
+    private func updateThermalState() {
+        let state = ProcessInfo.processInfo.thermalState
+        isHot = state == .serious || state == .critical
     }
 
     func start() {
@@ -84,8 +105,9 @@ final class CameraController: NSObject, ObservableObject {
 
         AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
             guard let self else { return }
+            DispatchQueue.main.async { self.cameraDenied = !granted }
             guard granted else {
-                DispatchQueue.main.async { self.status = "Camera access denied. Enable it in Settings." }
+                DispatchQueue.main.async { self.status = "No camera access" }
                 return
             }
             self.sessionQueue.async {

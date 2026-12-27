@@ -25,12 +25,20 @@ namespace
         float texel[2];     // 1 / texture size (luma), to keep samples inside the visible area
         float pad;
         float faces[MaxFaces][4]; // ellipses: centre x, y and radii x, y (normalized input coordinates)
+        float lutStrength;
+        float contrast;
+        float saturation;
+        float vignette;
+        float lutSize;
+        float gradeOn;      // 0: leave the colours exactly as they are
+        float pad2[2];
     };
-    static_assert(sizeof(Constants) == 144);
+    static_assert(sizeof(Constants) == 176);
 
     const char ShaderSource[] = R"hlsl(
 Texture2D<float>  InY  : register(t0);
 Texture2D<float2> InUV : register(t1);
+Texture3D<float4> Lut  : register(t2);
 SamplerState Linear    : register(s0);
 
 cbuffer Params : register(b0)
@@ -46,6 +54,13 @@ cbuffer Params : register(b0)
     float2 Texel;
     float  Pad;
     float4 Faces[4];
+    float  LutStrength;
+    float  Contrast;
+    float  Saturation;
+    float  Vignette;
+    float  LutSize;
+    float  GradeOn;
+    float2 Pad2;
 };
 
 // Keep samples inside the visible picture: decoded textures can have padding rows (e.g. 1088 for
@@ -95,6 +110,41 @@ float FaceMask(float2 p)
     return m;
 }
 
+// Chroma at a position, with the redness of faces reduced.
+float2 Chroma(float2 p)
+{
+    float2 cbcr = InUV.SampleLevel(Linear, ClampUV(p * UVScale), 0);
+    if (Redness > 0.001)
+    {
+        float mask = SkinWeight(cbcr) * FaceMask(p);
+        // Pull Cr (red difference) towards a neutral skin tone; nudge Cb slightly to stay natural.
+        float excess = max(0, cbcr.y - 142.0 / 255);
+        cbcr.y -= excess * Redness * mask * 0.9;
+        cbcr.x += excess * Redness * mask * 0.2;
+    }
+    return cbcr;
+}
+
+// Colour grading in RGB (the stream is BT.709 video range): contrast and saturation, then the
+// colour table, then darker corners.
+float3 Grade(float y, float2 cbcr, float2 p)
+{
+    y = (y * 255 - 16) / 219;
+    float cb = (cbcr.x * 255 - 128) / 224, cr = (cbcr.y * 255 - 128) / 224;
+    float3 c = saturate(float3(y + 1.5748 * cr, y - 0.187324 * cb - 0.468124 * cr, y + 1.8556 * cb));
+
+    c = Contrast >= 0 ? lerp(c, c * c * (3 - 2 * c), Contrast) : lerp(c, 0.5, -Contrast * 0.5);
+    float grey = dot(c, float3(0.2126, 0.7152, 0.0722));
+    c = saturate(lerp(grey.xxx, c, 1 + Saturation));
+    if (LutStrength > 0.001)
+    {
+        float3 graded = Lut.SampleLevel(Linear, (c * (LutSize - 1) + 0.5) / LutSize, 0).rgb;
+        c = lerp(c, graded, LutStrength);
+    }
+    float corner = length((p - Crop.xy) / Crop.zw - 0.5) * 1.41421356; // 0 in the centre, 1 in the corners
+    return c * (1 - Vignette * 0.8 * smoothstep(0.35, 1.05, corner));
+}
+
 float PS_Y(VSOut i) : SV_Target
 {
     float2 p;
@@ -127,6 +177,7 @@ float PS_Y(VSOut i) : SV_Target
             y = lerp(y, sum / weight, saturate(mask));
         }
     }
+    if (GradeOn > 0.5) y = (dot(Grade(y, Chroma(p), p), float3(0.2126, 0.7152, 0.0722)) * 219 + 16) / 255;
     return y;
 }
 
@@ -134,15 +185,12 @@ float2 PS_UV(VSOut i) : SV_Target
 {
     float2 p;
     if (!MapToInput(i.uv, p)) return float2(0.5, 0.5);
-    float2 cbcr = InUV.SampleLevel(Linear, ClampUV(p * UVScale), 0);
-
-    if (Redness > 0.001)
+    float2 cbcr = Chroma(p);
+    if (GradeOn > 0.5)
     {
-        float mask = SkinWeight(cbcr) * FaceMask(p);
-        // Pull Cr (red difference) towards a neutral skin tone; nudge Cb slightly to stay natural.
-        float excess = max(0, cbcr.y - 142.0 / 255);
-        cbcr.y -= excess * Redness * mask * 0.9;
-        cbcr.x += excess * Redness * mask * 0.2;
+        float3 c = Grade(InY.SampleLevel(Linear, ClampY(p * UVScale), 0), cbcr, p);
+        float y = dot(c, float3(0.2126, 0.7152, 0.0722));
+        cbcr = (float2((c.b - y) / 1.8556, (c.r - y) / 1.5748) * 224 + 128) / 255;
     }
     return cbcr;
 }
@@ -309,6 +357,30 @@ HRESULT VideoEffects::Upload(const DecodedFrame& frame)
     return S_OK;
 }
 
+HRESULT VideoEffects::EnsureLut(const std::shared_ptr<const ColorLut>& lut)
+{
+    if (lut == m_lut) return S_OK;
+    m_lutView.Reset();
+    m_lut.reset();
+    if (!lut) return S_OK;
+
+    D3D11_TEXTURE3D_DESC desc{};
+    desc.Width = desc.Height = desc.Depth = lut->size;
+    desc.MipLevels = 1;
+    desc.Format = DXGI_FORMAT_R16G16B16A16_UNORM;
+    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA data{};
+    data.pSysMem = lut->rgba.data();
+    data.SysMemPitch = lut->size * 4 * sizeof(uint16_t);
+    data.SysMemSlicePitch = data.SysMemPitch * lut->size;
+    ComPtr<ID3D11Texture3D> texture;
+    HRESULT hr = m_gpu->Device()->CreateTexture3D(&desc, &data, &texture);
+    if (SUCCEEDED(hr)) hr = m_gpu->Device()->CreateShaderResourceView(texture.Get(), nullptr, &m_lutView);
+    if (SUCCEEDED(hr)) m_lut = lut;
+    return hr;
+}
+
 HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& params, const OutputCallback& onOutput)
 {
     if (!m_ready) return E_UNEXPECTED;
@@ -316,6 +388,7 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     ID3D11DeviceContext* context = m_gpu->Context();
 
     HRESULT hr = Upload(frame);
+    if (SUCCEEDED(hr)) hr = EnsureLut(params.effects.lut);
     if (FAILED(hr)) return hr;
 
     Constants c{};
@@ -351,6 +424,14 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     c.redness = std::clamp(params.effects.redness, 0.0f, 1.0f);
     c.smoothing = std::clamp(params.effects.smoothing, 0.0f, 1.0f);
 
+    const ColorSettings& color = params.effects.color;
+    c.lutStrength = m_lut ? std::clamp(color.strength, 0.0f, 1.0f) : 0.0f;
+    c.lutSize = m_lut ? static_cast<float>(m_lut->size) : 2.0f;
+    c.contrast = std::clamp(color.contrast, -1.0f, 1.0f);
+    c.saturation = std::clamp(color.saturation, -1.0f, 1.0f);
+    c.vignette = std::clamp(color.vignette, 0.0f, 1.0f);
+    c.gradeOn = c.lutStrength > 0 || c.contrast != 0 || c.saturation != 0 || c.vignette > 0 ? 1.0f : 0.0f;
+
     if (!params.hasFaceInfo)
     {
         c.faceCount = -1;
@@ -380,8 +461,8 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     context->VSSetShader(m_vs.Get(), nullptr, 0);
     ID3D11Buffer* buffers[] = { m_constants.Get() };
     context->PSSetConstantBuffers(0, 1, buffers);
-    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get() };
-    context->PSSetShaderResources(0, 2, views);
+    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get(), m_lutView.Get() };
+    context->PSSetShaderResources(0, 3, views);
     ID3D11SamplerState* samplers[] = { m_sampler.Get() };
     context->PSSetSamplers(0, 1, samplers);
     context->RSSetState(nullptr);
@@ -405,8 +486,8 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
 
     ID3D11RenderTargetView* none[] = { nullptr };
     context->OMSetRenderTargets(1, none, nullptr);
-    ID3D11ShaderResourceView* noViews[] = { nullptr, nullptr };
-    context->PSSetShaderResources(0, 2, noViews);
+    ID3D11ShaderResourceView* noViews[] = { nullptr, nullptr, nullptr };
+    context->PSSetShaderResources(0, 3, noViews);
 
     context->CopyResource(m_readY.Get(), m_outY.Get());
     context->CopyResource(m_readUV.Get(), m_outUV.Get());
