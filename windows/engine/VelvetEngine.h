@@ -115,6 +115,8 @@ VELVET_API BOOL __stdcall VELVET_CheckFilterFile(const wchar_t* path, wchar_t* e
 // strength 0..1: how much of the filter to use; contrast and saturation -1..1 (0 = unchanged);
 // vignette 0..1: darker corners.
 VELVET_API void __stdcall VELVET_SetColor(float strength, float contrast, float saturation, float vignette);
+// Shows a small "Velvet" badge in the bottom right corner of the picture (off by default).
+VELVET_API void __stdcall VELVET_SetBadge(BOOL show);
 // Format the iPhone streams and the virtual camera offers. Supported: 3840x2160@30, 1920x1080@60/30,
 // 1280x720@60/30. Apps that already use the camera get the new format after reopening it.
 VELVET_API HRESULT __stdcall VELVET_SetOutputFormat(int32_t width, int32_t height, int32_t fps);

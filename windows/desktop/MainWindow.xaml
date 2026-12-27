@@ -357,6 +357,18 @@
                                              Checked="OnTransformChanged" Unchecked="OnTransformChanged" />
                         </Grid>
 
+                        <Border Style="{StaticResource PanelDivider}" />
+
+                        <!-- Badge -->
+                        <Grid>
+                            <TextBlock Text="Velvet badge" Style="{StaticResource SectionLabel}" />
+                            <ui:ToggleSwitch x:Name="BadgeSwitch" HorizontalAlignment="Right" AutomationProperties.Name="Velvet badge"
+                                             ToolTip="Show a small Velvet badge in the corner of your picture"
+                                             Checked="OnBadgeChanged" Unchecked="OnBadgeChanged" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource SecondaryText}" Margin="2,8,2,0"
+                                   Text="A small badge in the corner of your picture. It helps other people find Velvet, so fewer of them pay a subscription for simple features. Turning it off is free and changes nothing else." />
+
                         <ui:InfoBar x:Name="EffectsInfoBar" Margin="0,14,0,0" Severity="Warning" IsClosable="False"
                                     Title="Effects unavailable"
                                     Message="Colour, auto-framing and retouch need a DirectX 11 graphics card." />
@@ -392,8 +404,27 @@
                         </StackPanel>
                     </Border>
                 </Grid>
-                <TextBlock Grid.Row="2" Margin="2,12,0,0" Style="{StaticResource SecondaryText}" FontSize="13"
-                           Text="Select &quot;Velvet&quot; as the camera in Zoom, Teams, Google Meet, OBS or any other app." />
+                <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                    <Border x:Name="BadgeNote" Style="{StaticResource Surface}" Padding="16,12" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="People you call see a small Velvet badge" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource SecondaryText}" FontSize="13" Margin="0,3,0,0"
+                                           Text="It helps Velvet grow, so fewer people pay a subscription for simple features. You can turn it off now or later, for free." />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                <ui:Button Content="Turn it off" Click="OnBadgeNoteOff" />
+                                <ui:Button Content="Keep it" Appearance="Primary" Margin="8,0,0,0" Click="OnBadgeNoteKeep" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <TextBlock Margin="2,0,0,0" Style="{StaticResource SecondaryText}" FontSize="13"
+                               Text="Select &quot;Velvet&quot; as the camera in Zoom, Teams, Google Meet, OBS or any other app." />
+                </StackPanel>
             </Grid>
 
             <!-- Status panel -->

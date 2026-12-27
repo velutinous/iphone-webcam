@@ -28,6 +28,7 @@ private:
     HRESULT CreateOutputs(UINT width, UINT height);
     HRESULT EnsureInput(UINT width, UINT height);
     HRESULT Upload(const DecodedFrame& frame);
+    HRESULT EnsureBadge();
     HRESULT EnsureLut(const std::shared_ptr<const ColorLut>& lut);
 
     GpuDevice* m_gpu = nullptr;
@@ -48,6 +49,10 @@ private:
 
     std::shared_ptr<const ColorLut> m_lut; // the table m_lutView holds
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_lutView;
+
+    UINT m_badgeFor = 0; // output height m_badgeView was drawn for
+    UINT m_badgeW = 0, m_badgeH = 0;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_badgeView;
 
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_outY;  // R8, full resolution
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_outUV; // R8G8, half resolution

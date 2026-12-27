@@ -161,6 +161,8 @@ public:
         std::lock_guard lock(m_colorLock);
         m_lut = std::move(lut);
     }
+    void SetBadge(bool show) { m_badge = show; }
+
     void SetColor(const ColorSettings& color)
     {
         std::lock_guard lock(m_colorLock);
@@ -211,6 +213,7 @@ private:
     std::atomic<bool> m_autoReconnect{ true };
     std::atomic<bool> m_hardwareDecode{ true };
     std::atomic<bool> m_mirror{ false };
+    std::atomic<bool> m_badge{ false };
     std::atomic<bool> m_rotate180{ false };
     std::atomic<int> m_framingMode{ static_cast<int>(FramingMode::Off) };
     std::atomic<bool> m_frameOncePending{ false };
@@ -701,6 +704,7 @@ std::wstring Engine::Stream(SOCKET s)
         FrameParams params;
         params.crop = m_tracker.Update(predicted, fresh, static_cast<FramingMode>(m_framingMode.load()), m_tightness, dt);
         params.effects.mirror = m_mirror;
+        params.effects.badge = m_badge;
         params.effects.rotate180 = m_rotate180;
         params.effects.redness = m_redness;
         params.effects.smoothing = m_smoothing;
@@ -870,6 +874,8 @@ VELVET_API BOOL __stdcall VELVET_CheckFilterFile(const wchar_t* path, wchar_t* e
     if (error && errorCapacity > 0) wcsncpy_s(error, errorCapacity, message.c_str(), _TRUNCATE);
     return lut != nullptr;
 }
+VELVET_API void __stdcall VELVET_SetBadge(BOOL show) { TheEngine().SetBadge(show != FALSE); }
+
 VELVET_API void __stdcall VELVET_SetColor(float strength, float contrast, float saturation, float vignette)
 {
     TheEngine().SetColor({ strength, contrast, saturation, vignette });

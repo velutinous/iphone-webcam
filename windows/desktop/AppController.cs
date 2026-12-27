@@ -176,6 +176,7 @@ internal sealed class AppController
         ApplyFormat();
         ApplyPicture();
         ApplyBlur();
+        Engine.SetBadge(Settings.ShowBadge);
         ApplyColor();
         ApplyEffects();
     }
@@ -293,6 +294,13 @@ internal sealed class AppController
         Engine.SetAutoFraming(Settings.AutoFraming, Settings.Framing / 100f);
         bool retouch = Settings.IsRetouchOn;
         Engine.SetRetouch(retouch ? Settings.RednessReduction / 100f : 0, retouch ? Settings.SkinSmoothing / 100f : 0);
+        ScheduleSave();
+    }
+
+    public void SetBadge(bool show)
+    {
+        Settings.ShowBadge = show;
+        Engine.SetBadge(show);
         ScheduleSave();
     }
 

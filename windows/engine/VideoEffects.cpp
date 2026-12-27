@@ -1,4 +1,5 @@
 #include "VideoEffects.h"
+#include "Badge.h"
 #include "GpuDevice.h"
 
 #include <d3dcompiler.h>
@@ -32,13 +33,15 @@ namespace
         float lutSize;
         float gradeOn;      // 0: leave the colours exactly as they are
         float pad2[2];
+        float badge[4];     // where the badge goes in the output: x, y, w, h; w = 0 hides it
     };
-    static_assert(sizeof(Constants) == 176);
+    static_assert(sizeof(Constants) == 192);
 
     const char ShaderSource[] = R"hlsl(
 Texture2D<float>  InY  : register(t0);
 Texture2D<float2> InUV : register(t1);
 Texture3D<float4> Lut  : register(t2);
+Texture2D<float4> BadgeImage : register(t3); // premultiplied alpha
 SamplerState Linear    : register(s0);
 
 cbuffer Params : register(b0)
@@ -61,6 +64,7 @@ cbuffer Params : register(b0)
     float  LutSize;
     float  GradeOn;
     float2 Pad2;
+    float4 Badge;
 };
 
 // Keep samples inside the visible picture: decoded textures can have padding rows (e.g. 1088 for
@@ -145,7 +149,16 @@ float3 Grade(float y, float2 cbcr, float2 p)
     return c * (1 - Vignette * 0.8 * smoothstep(0.35, 1.05, corner));
 }
 
-float PS_Y(VSOut i) : SV_Target
+// The badge is placed in the output, so mirroring, zooming and colours don't change it.
+float4 BadgeAt(float2 outUV)
+{
+    if (Badge.z <= 0) return 0;
+    float2 c = (outUV - Badge.xy) / Badge.zw;
+    if (any(c < 0) || any(c > 1)) return 0;
+    return BadgeImage.SampleLevel(Linear, c, 0);
+}
+
+float PictureY(VSOut i)
 {
     float2 p;
     if (!MapToInput(i.uv, p)) return 16.0 / 255;
@@ -181,7 +194,14 @@ float PS_Y(VSOut i) : SV_Target
     return y;
 }
 
-float2 PS_UV(VSOut i) : SV_Target
+float PS_Y(VSOut i) : SV_Target
+{
+    float4 b = BadgeAt(i.uv);
+    if (b.a > 0.999) return (dot(b.rgb, float3(0.2126, 0.7152, 0.0722)) * 219 + 16) / 255;
+    return PictureY(i) * (1 - b.a) + (dot(b.rgb, float3(0.2126, 0.7152, 0.0722)) * 219 + 16 * b.a) / 255;
+}
+
+float2 PictureUV(VSOut i)
 {
     float2 p;
     if (!MapToInput(i.uv, p)) return float2(0.5, 0.5);
@@ -193,6 +213,14 @@ float2 PS_UV(VSOut i) : SV_Target
         cbcr = (float2((c.b - y) / 1.8556, (c.r - y) / 1.5748) * 224 + 128) / 255;
     }
     return cbcr;
+}
+
+float2 PS_UV(VSOut i) : SV_Target
+{
+    float4 b = BadgeAt(i.uv);
+    float y = dot(b.rgb, float3(0.2126, 0.7152, 0.0722));
+    float2 cbcr = (float2((b.b - y) / 1.8556, (b.r - y) / 1.5748) * 224 + 128 * b.a) / 255;
+    return PictureUV(i) * (1 - b.a) + cbcr;
 }
 )hlsl";
 
@@ -381,6 +409,31 @@ HRESULT VideoEffects::EnsureLut(const std::shared_ptr<const ColorLut>& lut)
     return hr;
 }
 
+// Draws the badge at the size this output needs, so its text stays sharp.
+HRESULT VideoEffects::EnsureBadge()
+{
+    if (m_badgeFor == m_outH) return S_OK;
+    m_badgeView.Reset();
+    m_badgeFor = m_outH; // also when it fails: the picture matters more, don't retry every frame
+    BadgeImage image = RenderBadge(m_outH * 8 / 100);
+    if (image.bgra.empty()) return E_FAIL;
+
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = m_badgeW = image.width;
+    desc.Height = m_badgeH = image.height;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA data{ image.bgra.data(), image.width * 4, 0 };
+    ComPtr<ID3D11Texture2D> texture;
+    HRESULT hr = m_gpu->Device()->CreateTexture2D(&desc, &data, &texture);
+    if (SUCCEEDED(hr)) hr = m_gpu->Device()->CreateShaderResourceView(texture.Get(), nullptr, &m_badgeView);
+    return hr;
+}
+
 HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& params, const OutputCallback& onOutput)
 {
     if (!m_ready) return E_UNEXPECTED;
@@ -432,6 +485,17 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     c.vignette = std::clamp(color.vignette, 0.0f, 1.0f);
     c.gradeOn = c.lutStrength > 0 || c.contrast != 0 || c.saturation != 0 || c.vignette > 0 ? 1.0f : 0.0f;
 
+    if (params.effects.badge) EnsureBadge();
+    if (params.effects.badge && m_badgeView)
+    {
+        // Bottom right, on even pixels: video apps show names in the bottom left.
+        UINT margin = (m_outH * 4 / 100) & ~1u;
+        c.badge[0] = static_cast<float>(m_outW - margin - m_badgeW) / m_outW;
+        c.badge[1] = static_cast<float>(m_outH - margin - m_badgeH) / m_outH;
+        c.badge[2] = static_cast<float>(m_badgeW) / m_outW;
+        c.badge[3] = static_cast<float>(m_badgeH) / m_outH;
+    }
+
     if (!params.hasFaceInfo)
     {
         c.faceCount = -1;
@@ -461,8 +525,8 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     context->VSSetShader(m_vs.Get(), nullptr, 0);
     ID3D11Buffer* buffers[] = { m_constants.Get() };
     context->PSSetConstantBuffers(0, 1, buffers);
-    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get(), m_lutView.Get() };
-    context->PSSetShaderResources(0, 3, views);
+    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get(), m_lutView.Get(), m_badgeView.Get() };
+    context->PSSetShaderResources(0, 4, views);
     ID3D11SamplerState* samplers[] = { m_sampler.Get() };
     context->PSSetSamplers(0, 1, samplers);
     context->RSSetState(nullptr);
@@ -486,8 +550,8 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
 
     ID3D11RenderTargetView* none[] = { nullptr };
     context->OMSetRenderTargets(1, none, nullptr);
-    ID3D11ShaderResourceView* noViews[] = { nullptr, nullptr, nullptr };
-    context->PSSetShaderResources(0, 3, noViews);
+    ID3D11ShaderResourceView* noViews[] = { nullptr, nullptr, nullptr, nullptr };
+    context->PSSetShaderResources(0, 4, noViews);
 
     context->CopyResource(m_readY.Get(), m_outY.Get());
     context->CopyResource(m_readUV.Get(), m_outUV.Get());

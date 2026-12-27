@@ -192,6 +192,38 @@ namespace
         bool middle = run(params, 540) && std::abs(result[3].y - FromRgb(patches[3]).y) <= 2;
         Expect("darker corners, same middle", middle && run(params, 2) && result[1].y < 200);
 
+        // The badge: only its own corner changes, and mirroring or colours leave it alone.
+        auto picture = [&](const FrameParams& p) {
+            std::vector<uint8_t> out;
+            effects.Process(frame, p, [&](const uint8_t* y, UINT yp, const uint8_t*, UINT) {
+                for (int r = 0; r < 1080; ++r) out.insert(out.end(), y + size_t(r) * yp, y + size_t(r) * yp + 1920);
+            });
+            return out;
+        };
+        params.effects.color = {};
+        std::vector<uint8_t> without = picture(params);
+        params.effects.badge = true;
+        std::vector<uint8_t> with = picture(params);
+        int left = 1920, top = 1080, right = -1, bottom = -1;
+        uint8_t brightest = 0;
+        for (int y = 0; y < 1080; ++y) for (int x = 0; x < 1920; ++x)
+        {
+            if (with[size_t(y) * 1920 + x] == without[size_t(y) * 1920 + x]) continue;
+            left = std::min(left, x); right = std::max(right, x); top = std::min(top, y); bottom = std::max(bottom, y);
+            brightest = std::max(brightest, with[size_t(y) * 1920 + x]);
+        }
+        printf("     badge: %d x %d at %d, %d\n", right - left + 1, bottom - top + 1, left, top);
+        Expect("badge is medium-sized, bottom right", left > 1300 && right < 1920 - 30 && top > 900 && bottom < 1080 - 30 && right - left > 200 && bottom - top > 60);
+        Expect("badge text is white", brightest >= 230);
+        params.effects.mirror = true;
+        params.effects.color.saturation = -1;
+        params.effects.color.contrast = 1;
+        std::vector<uint8_t> changed = picture(params);
+        int text = 0, same = 0;
+        for (size_t i = 0; i < with.size(); ++i)
+            if (with[i] >= 230 && without[i] < 200) { ++text; same += std::abs(changed[i] - with[i]) <= 8; }
+        Expect("mirror and colours don't change the badge", text > 500 && same == text);
+
         // Worst case: 4K in and out, colour table, retouching.
         std::vector<uint8_t> data4K;
         frame = make(3840, 2160, data4K);
@@ -210,10 +242,11 @@ namespace
         FrameParams plain, graded;
         plain.hasFaceInfo = graded.hasFaceInfo = true;
         graded.effects.lut = colorlut::BuiltIn(5);
+        graded.effects.badge = true;
         graded.effects.color.contrast = 0.2f;
         graded.effects.color.vignette = 0.3f;
         double before = time(plain), after = time(graded);
-        printf("4K frame: %.1f ms without colours, %.1f ms with filter, contrast and vignette\n", before, after);
+        printf("4K frame: %.1f ms without colours, %.1f ms with filter, contrast, vignette and badge\n", before, after);
         Expect("fast enough for 4K at 30 fps", after < 33.3 / 2);
     }
 }

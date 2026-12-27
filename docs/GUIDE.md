@@ -131,6 +131,14 @@ The best thing you can do is free: put a lamp or window **in front of you**, not
 - **Retouch** evens out red skin and softens it. A little goes a long way.
 - **Looks.** Happy with it? Click the save button under **Looks** and name it, for example *Evening*. One click brings it all back.
 
+### The Velvet badge
+
+A small badge in the bottom right corner tells people you're using Velvet. It's on when you install the app, and the people you call can see it.
+
+We'd love you to keep it. Velvet has no money for adverts, so this is how it grows, and everyone who finds it is one more person who doesn't have to pay a subscription for simple features.
+
+Rather not? Turn off **Velvet badge** at the bottom of the left panel. That's free, and nothing else changes.
+
 ## Colour grading files (LUTs)
 
 A LUT is a small file that changes colours in a precise way. Film makers use them to give a video its look, and Velvet can use them on your webcam, at every size up to 4K. The files end in **.cube**.
@@ -167,4 +175,4 @@ A LUT is a small file that changes colours in a precise way. Film makers use the
 
 ## Privacy
 
-The picture goes straight from your iPhone to your PC, over your own Wi-Fi or cable. Velvet has no account, no ads and no servers.
+The picture goes straight from your iPhone to your PC, over your own Wi-Fi or cable. Velvet has no account, no ads and no servers. The only thing it adds to your picture is the [Velvet badge](#the-velvet-badge), if you leave it on.

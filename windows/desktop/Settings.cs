@@ -49,6 +49,11 @@ internal sealed class Settings
     /// <summary>0..100, darker corners.</summary>
     public int Vignette { get; set; }
 
+    /// <summary>Show the Velvet badge on the picture, which helps other people find the app.</summary>
+    public bool ShowBadge { get; set; } = true;
+    /// <summary>The note that explains the badge was answered.</summary>
+    public bool BadgeNoteSeen { get; set; }
+
     /// <summary>Saved looks, in alphabetical order.</summary>
     public List<Look> Looks { get; set; } = new();
 

@@ -21,6 +21,7 @@ struct EffectSettings
     float smoothing = 0; // 0..1: skin smoothing strength
     ColorSettings color;
     std::shared_ptr<const ColorLut> lut; // colour filter, or null
+    bool badge = false;                  // show the "Velvet" badge in a corner
 };
 
 struct FrameParams

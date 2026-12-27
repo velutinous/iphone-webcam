@@ -14,7 +14,7 @@ The iPhone streams H.264 video to a desktop app that feeds a virtual camera call
 
 You already own one of the best cameras there is. Using it as a webcam shouldn't need a monthly subscription, and neither should 4K, filters or a blurred background.
 
-So Velvet has no subscription, no paid version, no watermark, no account and no ads. The code is open, so anyone can check it, improve it or keep it going.
+So Velvet has no subscription, no paid version, no account and no ads. A small Velvet badge in the corner of your picture helps other people find it; you can turn it off with one click, for free. The code is open, so anyone can check it, improve it or keep it going.
 
 **If Velvet saves you a subscription, please give it a star ⭐.** It costs nothing and helps other people find it.
 

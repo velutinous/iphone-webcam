@@ -4,7 +4,7 @@ A complete explanation of the project, for anyone who wants to understand it, im
 
 ## In short
 
-Velvet turns an iPhone into a webcam for Windows 11. An iPhone has a far better camera than almost any laptop or webcam, and most people already own one. Several apps do this but charge a subscription for the good parts, such as higher resolution, filters or removing a watermark. Velvet gives you all of it for free, as open source, with no account, ads or servers.
+Velvet turns an iPhone into a webcam for Windows 11. An iPhone has a far better camera than almost any laptop or webcam, and most people already own one. Several apps do this but charge a subscription for the good parts, such as higher resolution, filters or removing a watermark. Velvet gives you all of it for free, as open source, with no account, ads or servers. A small Velvet badge on the picture helps it spread; anyone can turn it off for free.
 
 It has two parts:
 
@@ -23,7 +23,8 @@ It has two parts:
 | Colour | 10 built-in filters, your own `.cube` colour grading files (LUTs), strength, contrast, saturation, vignette |
 | Framing | Follows your face, or zooms in on it once |
 | Retouch | Less redness, smoother skin, only on the face |
-| Looks | Saves all of the above under a name, to switch in one click |
+| Badge | A small "Velvet" badge in the corner, on at first, with a free off switch and an explanation in the app |
+| Looks | Saves the settings above under a name, to switch in one click |
 
 ## The path of one picture
 
@@ -33,7 +34,7 @@ It has two parts:
 4. **The frame is compressed** to H.264 by the iPhone's video chip (VideoToolbox).
 5. **It travels to the PC** over one TCP connection. Over Wi-Fi the PC finds the phone by itself (Bonjour). Over the cable it goes through *usbmux*, the service iTunes installs to talk to iPhones.
 6. **The PC decompresses it** on the graphics card (Media Foundation, Direct3D 11).
-7. **Effects are applied** on the graphics card in one pass: crop for framing, retouch, then colour. The frame stays on the graphics card until the end, which keeps it fast.
+7. **Effects are applied** on the graphics card in one pass: crop for framing, retouch, then colour, then the badge. The frame stays on the graphics card until the end, which keeps it fast.
 8. **It's handed to a virtual camera** through shared memory. Windows 11 loads that camera into its own camera service, so Discord, Zoom, Teams, OBS and browsers see it like any webcam.
 
 On a Snapdragon X Elite laptop, step 7 takes about 4 ms for a 4K frame. A colour filter is about 0.2 ms of that. At 30 fps there are 33 ms available.

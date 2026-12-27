@@ -52,6 +52,8 @@ public partial class MainWindow : FluentWindow
         ShowLooks(null);
         MirrorToggle.IsChecked = Settings.Mirror;
         RotateToggle.IsChecked = Settings.Rotate180;
+        BadgeSwitch.IsChecked = Settings.ShowBadge;
+        ShowBadgeNote();
         StatusPanel.Visibility = Settings.ShowStatusPanel ? Visibility.Visible : Visibility.Collapsed;
         UpdateEffectControls();
 
@@ -706,6 +708,28 @@ public partial class MainWindow : FluentWindow
         _initializing = true;
         LoadPictureControls();
         _initializing = false;
+    }
+
+    // ----- Badge ---------------------------------------------------------------------------------
+
+    private void ShowBadgeNote() =>
+        BadgeNote.Visibility = Settings.ShowBadge && !Settings.BadgeNoteSeen ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnBadgeChanged(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        Settings.BadgeNoteSeen = true;
+        _controller.SetBadge(BadgeSwitch.IsChecked == true);
+        ShowBadgeNote();
+    }
+
+    private void OnBadgeNoteOff(object sender, RoutedEventArgs e) => BadgeSwitch.IsChecked = false;
+
+    private void OnBadgeNoteKeep(object sender, RoutedEventArgs e)
+    {
+        Settings.BadgeNoteSeen = true;
+        _controller.ScheduleSave();
+        ShowBadgeNote();
     }
 
     private void OnTransformChanged(object sender, RoutedEventArgs e)

@@ -159,6 +159,9 @@ internal static class Engine
         return CheckFilterFile(path, error, error.Capacity) ? null : error.ToString();
     }
 
+    [DllImport(Dll, EntryPoint = "VELVET_SetBadge")]
+    public static extern void SetBadge([MarshalAs(UnmanagedType.Bool)] bool show);
+
     [DllImport(Dll, EntryPoint = "VELVET_SetColor")]
     public static extern void SetColor(float strength, float contrast, float saturation, float vignette);
 
