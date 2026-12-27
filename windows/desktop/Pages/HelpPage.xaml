@@ -18,7 +18,7 @@
                     <TextBlock Text="1" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Top" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                     <StackPanel Grid.Column="1">
                         <TextBlock Text="Install Velvet on your iPhone" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock Text="The full guide shows how, click by click. You need a free Apple ID." Style="{StaticResource SecondaryText}" FontSize="13" Margin="0,3,0,0" />
+                        <TextBlock Text="Get iTunes and the free program iloader (iloader.app) on this PC. Sign in to iloader with an Apple ID, plug in the iPhone, choose Import IPA and pick the Velvet iPhone file. The full guide below shows every click." Style="{StaticResource SecondaryText}" FontSize="13" Margin="0,3,0,0" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -103,7 +103,7 @@
                 <ui:CardExpander.Header>
                     <TextBlock Text="Velvet stopped opening on the iPhone" TextWrapping="Wrap" />
                 </ui:CardExpander.Header>
-                <TextBlock Text="Apps installed with a free Apple ID run for 7 days. Install it again the same way; your settings stay." TextWrapping="Wrap" />
+                <TextBlock Text="Apps installed with a free Apple ID run for 7 days. Plug in the iPhone, open iloader and import the Velvet file again. Your settings stay." TextWrapping="Wrap" />
             </ui:CardExpander>
             <TextBlock Text="Still stuck?" FontSize="16" FontWeight="SemiBold" Margin="0,24,0,10" />
             <ui:CardAction Icon="{ui:SymbolIcon Book24}" Margin="0,0,0,4" Click="OnGuideClick">

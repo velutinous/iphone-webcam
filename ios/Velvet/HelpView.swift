@@ -31,7 +31,7 @@ struct HelpView: View {
                     Fix("The picture stutters", "Use the cable, or choose 1080p in Velvet on your PC.")
                     Fix("The iPhone gets hot", "Tap the moon to dim the screen, take off the case, and use 30 fps.")
                     Fix("Velvet won't open any more",
-                        "Apps installed with a free Apple ID stop after 7 days. Install Velvet again; your settings stay on the PC.")
+                        "Apps installed with a free Apple ID stop after 7 days. Plug the iPhone into your PC and install Velvet again with iloader; your settings stay on the PC.")
                 }
                 Section {
                     Link("Full guide", destination: Self.guide)

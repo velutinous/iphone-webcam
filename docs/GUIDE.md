@@ -21,7 +21,7 @@ Velvet turns your iPhone into a webcam for Windows. It's free and open source. T
 - An **iPhone** with iOS 16 or later.
 - A free **Apple ID**, to put the app on your iPhone.
 - The **USB cable** that fits your iPhone. You need it once for installing; after that Wi-Fi works too.
-- **iTunes** for Windows, from the [Microsoft Store](https://apps.microsoft.com/detail/9pb2mz1zmb1s) or Apple. It lets the PC talk to the iPhone over the cable.
+- Two free programs on the PC: **iTunes**, so the PC can talk to the iPhone, and **[iloader](https://iloader.app)**, which puts Velvet on the iPhone. The steps below show where to get them.
 
 Setting up takes most people 15 to 20 minutes, almost all of it for the iPhone part.
 
@@ -38,20 +38,45 @@ Setting up takes most people 15 to 20 minutes, almost all of it for the iPhone p
 
 ## 2. Install Velvet on your iPhone
 
-Velvet isn't in the App Store, so you install it yourself with your own Apple ID. The easiest tool for that is [iloader](https://iloader.app), which is free and open source.
+Velvet isn't in the App Store. Instead, you put it on the iPhone from your PC with **iloader**, a free, open-source program that installs iPhone apps using your own Apple ID. You don't need a Mac and you don't need to jailbreak anything.
 
-1. On your PC, open the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest) and download the file ending in **unsigned.ipa**.
-2. Install **iTunes** and open it once.
-3. Install **iloader** from [iloader.app](https://iloader.app) and open it.
-4. Plug in your iPhone, unlock it and tap **Trust**.
-5. In iloader, sign in with your Apple ID and type the code Apple sends you. If you'd rather not use your main account, make a second free Apple ID just for this.
-6. Choose your iPhone, click **Import IPA** and pick the file from step 1.
-7. On the iPhone, allow the app to run:
-   - *Settings → General → VPN & Device Management* → your Apple ID → **Trust**
-   - *Settings → Privacy & Security → Developer Mode* → turn it on and restart
-8. Open **Velvet** on the iPhone. Allow **Camera** and **Local Network**.
+### Get everything ready
 
-> **It stops after 7 days.** Apple lets free accounts run their own apps for a week at a time. When Velvet won't open any more, plug in the iPhone and repeat steps 4 to 6. Your settings are kept. The [README](../README.md#install-on-iphone) describes AltStore, which can renew it for you.
+1. **iTunes.** Install it from the [Microsoft Store](https://apps.microsoft.com/detail/9pb2mz1zmb1s) and open it once. iloader and Velvet's cable connection both need it.
+2. **iloader.** Go to [iloader.app](https://iloader.app), download the Windows version and install it. Only use that site or [iloader's GitHub page](https://github.com/nab138/iloader/releases/latest); its makers warn that copies elsewhere aren't theirs. It works on Snapdragon PCs too.
+3. **The Velvet iPhone app.** On the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest), download the file ending in **unsigned.ipa**. Don't open it; just remember where it is.
+
+### Put Velvet on the iPhone
+
+4. Plug the iPhone into the PC with the cable and unlock it. Tap **Trust** and enter your passcode if it asks.
+5. Open **iloader** and sign in with your Apple ID. Apple sends a 6-digit code to your devices; type it into iloader.
+   *Not comfortable using your main Apple ID in someone else's program? Make a second free one just for this. It works the same.*
+6. Under **iDevice**, select your iPhone. If it isn't there, click **Refresh Devices**.
+7. Click **Import IPA** and choose the Velvet file. Keep the iPhone plugged in and unlocked until iloader says it's done. Velvet is now on your Home Screen, but it won't open yet.
+
+### Allow it to run
+
+You only do this the first time.
+
+8. On the iPhone, open **Settings → General → VPN & Device Management**, tap your Apple ID and tap **Trust**.
+9. Open **Settings → Privacy & Security → Developer Mode**, turn it on and restart. After the restart, unlock the iPhone and confirm. *This switch only appears after step 7.*
+10. Open **Velvet**. Allow **Camera** and **Local Network** when it asks; it needs both.
+
+### Every 7 days
+
+Apple only lets apps installed with a free Apple ID run for 7 days. After that Velvet won't open. Plug in the iPhone, open iloader and do steps 6 and 7 again. You don't have to delete Velvet first, and your settings are kept on the PC.
+
+### If iloader gives an error
+
+| Problem | Try this |
+|---|---|
+| No devices found | Unlock the iPhone, use the cable and check that iTunes can see it. Then click **Refresh Devices**. |
+| Sign-in fails | Check the password on Apple's own site. Accounts protected by a physical security key don't work; use a second Apple ID. |
+| An error that mentions *anisette* | In iloader's settings, choose a different anisette server and try again. |
+| Too many apps | A free Apple ID allows 3 of these apps on an iPhone. Delete one you don't use. |
+| Something else | iloader often suggests a fix under the error. If not, email us the text of the error, without your Apple ID or password. |
+
+Other tools work too. The [README](../README.md#install-on-iphone) describes Sideloadly and AltStore, which can renew the app for you.
 
 ## 3. Connect them
 

@@ -67,7 +67,21 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1   # removes it again
 
 Apple only allows App Store apps to be installed freely, so the app is *sideloaded*: you sign it with your own Apple ID.
 With a free Apple ID the installation is valid for **7 days**; after that, simply sideload it again (your settings stay).
-Choose **one** of these options. *Sideloadly* is quickest for a one-off install; *AltStore* takes a bit longer to set up but renews the app automatically, so you don't have to reinstall it every week.
+
+### The easiest way: iloader (no Mac needed)
+
+1. On your PC, install **iTunes** and [**iloader**](https://iloader.app), which is free and open source. Download iloader only from its own site or GitHub page.
+2. Download `Velvet-<version>-unsigned.ipa` from the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest).
+3. Plug in the iPhone, unlock it and tap **Trust**.
+4. In iloader, sign in with your Apple ID, select your iPhone, click **Import IPA** and choose the Velvet file.
+5. On the iPhone, trust your Apple ID in *Settings → General → VPN & Device Management*, then turn on *Settings → Privacy & Security → Developer Mode*.
+6. Open **Velvet** and allow **Camera** and **Local Network**.
+
+**[The guide](docs/GUIDE.md#2-install-velvet-on-your-iphone) explains every step and what to do if one goes wrong.**
+
+### Other ways
+
+*Sideloadly* also does a one-off install; *AltStore* takes a bit longer to set up but renews the app automatically, so you don't have to reinstall it every week.
 
 ### Option A — from Windows with Sideloadly (no Mac needed)
 
