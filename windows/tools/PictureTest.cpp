@@ -68,6 +68,7 @@ int main()
     Expect("defaults on connect", Read(phone, 7), { 'Q', 0x80, 0xB2, 0x80, 0x80, 0x80, 0x80 });
 
     Expect("blur off on connect", Read(phone, 2), { 'B', 0x80 });
+    Expect("automatic focus on connect", Read(phone, 2), { 'D', 0x80 });
 
     VELVET_PICTURE picture{ 2, 75, 1, 100, 1, 2 };
     VELVET_SetPicture(&picture);
@@ -105,6 +106,25 @@ int main()
     VELVET_SetBackgroundBlur(500);
     Expect("blur is clamped", Read(phone, 2), { 'B', 0xE4 });
 
+    VELVET_SetFocus(0);
+    Expect("focus near", Read(phone, 2), { 'D', 0x81 });
+    VELVET_SetFocus(-7);
+    Expect("focus automatic again", Read(phone, 2), { 'D', 0x80 });
+    VELVET_SetFocus(500);
+    Expect("focus far is clamped", Read(phone, 2), { 'D', 0xE5 });
+    VELVET_FocusAt(0.25f, 0.75f);
+    Expect("focus on a point", Read(phone, 3), { 'T', 0x80 + 25, 0x80 + 75 });
+    VELVET_SetTransform(TRUE, FALSE);
+    VELVET_FocusAt(0.25f, 0.75f);
+    Expect("point in a mirrored picture", Read(phone, 3), { 'T', 0x80 + 75, 0x80 + 75 });
+    VELVET_SetTransform(FALSE, FALSE);
+    VELVET_SetTransform(FALSE, TRUE);
+    VELVET_FocusAt(0.25f, 0.75f);
+    Expect("point in a rotated picture", Read(phone, 3), { 'T', 0x80 + 75, 0x80 + 25 });
+    VELVET_SetTransform(FALSE, FALSE);
+    VELVET_FocusAt(-3.0f, 9.0f);
+    Expect("point outside is clamped", Read(phone, 3), { 'T', 0x80, 0x80 + 100 });
+
     VELVET_SetPicture(&picture);
     Read(phone, 7);
     closesocket(phone);
@@ -112,6 +132,7 @@ int main()
     Expect("4K capture on reconnect", Read(phone, 6), capture4K);
     Expect("sent again on reconnect", Read(phone, 7), custom);
     Expect("blur on reconnect", Read(phone, 2), { 'B', 0xE4 });
+    Expect("focus on reconnect", Read(phone, 2), { 'D', 0xE5 });
 
     VELVET_Shutdown();
     printf(g_failures ? "%d check(s) failed\n" : "All checks passed\n", g_failures);

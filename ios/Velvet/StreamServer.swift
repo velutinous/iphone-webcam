@@ -11,7 +11,8 @@ import UIKit
 ///           normalized to the video frame, origin top-left
 /// PC -> iPhone: 'K' requests a keyframe; 'F' + UInt16 BE width + UInt16 BE height + UInt8 fps
 /// selects the capture/stream format; 'Q' + 6 bytes sets the picture settings (see PictureSettings);
-/// 'B' + (0x80 | 0...100) sets the background blur, 0 = off.
+/// 'B' + (0x80 | 0...100) sets the background blur, 0 = off; 'D' + (0x80 | 0...101) sets the focus,
+/// 0 = automatic, 1...101 = near...far; 'T' + 2 x (0x80 | 0...100) focuses once on that point (x, y in %).
 final class StreamServer {
     static let port: NWEndpoint.Port = 5005
     static let serviceType = "_velvetcam._tcp"
@@ -27,6 +28,10 @@ final class StreamServer {
     var onPictureRequested: ((PictureSettings) -> Void)?
     /// Called on the server queue with the background blur chosen on the PC, 0 (off)...100.
     var onBlurRequested: ((Int) -> Void)?
+    /// Called on the server queue with the manual focus, 0 (near)...100 (far); nil = automatic.
+    var onFocusRequested: ((Int?) -> Void)?
+    /// Called on the server queue with the point to focus on, 0...1 from the top left of the video frame.
+    var onFocusPointRequested: ((Double, Double) -> Void)?
 
     private let queue = DispatchQueue(label: "stream.server")
     private var listener: NWListener?
@@ -167,6 +172,22 @@ final class StreamServer {
                 commandBuffer.removeFirst(2)
                 if value & 0x80 != 0, value & 0x7F <= 100 {
                     onBlurRequested?(Int(value & 0x7F))
+                }
+            } else if first == UInt8(ascii: "D") {
+                guard commandBuffer.count >= 2 else { return }
+                let value = [UInt8](commandBuffer.prefix(2))[1]
+                commandBuffer.removeFirst(2)
+                if value & 0x80 != 0, value & 0x7F <= 101 {
+                    let position = Int(value & 0x7F)
+                    onFocusRequested?(position == 0 ? nil : position - 1)
+                }
+            } else if first == UInt8(ascii: "T") {
+                guard commandBuffer.count >= 3 else { return }
+                let bytes = [UInt8](commandBuffer.prefix(3))
+                commandBuffer.removeFirst(3)
+                let x = bytes[1] & 0x7F, y = bytes[2] & 0x7F
+                if bytes[1] & bytes[2] & 0x80 != 0, x <= 100, y <= 100 {
+                    onFocusPointRequested?(Double(x) / 100, Double(y) / 100)
                 }
             } else {
                 commandBuffer.removeFirst()

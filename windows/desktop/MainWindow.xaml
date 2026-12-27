@@ -203,11 +203,21 @@
                             <TextBlock Text="Cooler" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             <TextBlock Text="Warmer" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </Grid>
-                        <Grid Margin="2,10,0,0" ToolTip="Keep the current focus distance, so the picture does not refocus when you move your hands">
-                            <TextBlock Text="Lock focus" VerticalAlignment="Center" />
-                            <ui:ToggleSwitch x:Name="LockFocusSwitch" HorizontalAlignment="Right" AutomationProperties.Name="Lock focus"
-                                             Checked="OnPictureChanged" Unchecked="OnPictureChanged" />
+                        <TextBlock Text="Focus" Margin="2,12,0,4" />
+                        <ComboBox x:Name="FocusCombo" AutomationProperties.Name="Focus" SelectionChanged="OnPictureComboChanged"
+                                  ToolTip="Locked keeps the current focus, so the picture does not refocus when you move your hands">
+                            <ComboBoxItem Content="Automatic" />
+                            <ComboBoxItem Content="Locked" />
+                            <ComboBoxItem Content="Manual" />
+                        </ComboBox>
+                        <Slider x:Name="FocusSlider" Margin="0,8,0,0" AutomationProperties.Name="Focus distance" Minimum="0" Maximum="100"
+                                SmallChange="1" LargeChange="5" IsMoveToPointEnabled="True" ValueChanged="OnPictureSliderChanged" />
+                        <Grid Margin="2,0,2,0">
+                            <TextBlock Text="Near" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="Far" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </Grid>
+                        <TextBlock Style="{StaticResource SecondaryText}" Margin="2,6,2,0"
+                                   Text="Or click the picture to focus on that spot." />
 
                         <Border Style="{StaticResource PanelDivider}" />
 
@@ -386,7 +396,10 @@
                 <ui:InfoBar x:Name="CameraInfoBar" Grid.Row="0" Margin="0,0,0,12" Severity="Error" IsClosable="False"
                             Title="Virtual camera not available" />
                 <Grid x:Name="PreviewHost" Grid.Row="1" Background="#FF1F1F1F" SizeChanged="OnPreviewSizeChanged">
-                    <Image x:Name="PreviewImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <Image x:Name="PreviewImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                           MouseLeftButtonDown="OnPreviewClick" />
+                    <Border x:Name="FocusRing" Width="64" Height="64" BorderBrush="#FFFFD60A" BorderThickness="2" CornerRadius="6"
+                            HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False" />
                     <StackPanel x:Name="Overlay" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440">
                         <ui:SymbolIcon Symbol="Video48" Filled="True" FontSize="76" Foreground="#66FFFFFF" HorizontalAlignment="Center" />
                         <TextBlock x:Name="OverlayTitle" Margin="0,12,0,0" FontSize="20" FontWeight="SemiBold"

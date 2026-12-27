@@ -213,6 +213,7 @@ internal sealed class AppController
             LockFocus = Settings.LockFocus ? 1 : 0,
             Lens = Settings.Lens,
         });
+        Engine.SetFocus(Settings.ManualFocus ? Math.Clamp(Settings.FocusDistance, 0, 100) : -1);
         ScheduleSave();
     }
 

@@ -124,6 +124,15 @@ internal static class Engine
     [DllImport(Dll, EntryPoint = "VELVET_SetPicture")]
     public static extern void SetPicture(in EnginePicture picture);
 
+    /// <summary>0 (near)..100 (far), negative = automatic.</summary>
+    [DllImport(Dll, EntryPoint = "VELVET_SetFocus")]
+    public static extern void SetFocus(int distance);
+
+    /// <summary>Focuses once on a point of the shown picture, 0..1 from the top left.</summary>
+    [DllImport(Dll, EntryPoint = "VELVET_FocusAt")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool FocusAt(float x, float y);
+
     [DllImport(Dll, EntryPoint = "VELVET_SetBackgroundBlur")]
     public static extern void SetBackgroundBlur(int strength);
 

@@ -127,6 +127,13 @@ VELVET_API HRESULT __stdcall VELVET_SetFormats(int32_t captureWidth, int32_t cap
 // Remembered and sent to the iPhone now and on every connection (iPhone app 1.3 and older ignore it).
 VELVET_API void __stdcall VELVET_SetPicture(const VELVET_PICTURE* picture);
 
+// Manual focus, 0 (near)..100 (far); negative = the iPhone focuses (see VELVET_PICTURE::lockFocus).
+// Remembered and sent like the picture settings.
+VELVET_API void __stdcall VELVET_SetFocus(int32_t distance);
+// Focuses once on a point of the picture as shown (0..1 from the top left) and keeps that focus.
+// Returns FALSE if no iPhone is connected. Not remembered.
+VELVET_API BOOL __stdcall VELVET_FocusAt(float x, float y);
+
 // Blurs everything behind the people in the picture, 0 (off)..100. The iPhone does the work.
 // Remembered and sent like the picture settings.
 VELVET_API void __stdcall VELVET_SetBackgroundBlur(int32_t strength);

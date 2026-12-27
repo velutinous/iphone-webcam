@@ -125,6 +125,7 @@ After changing the size, switch the camera off and on in your app.
 The best thing you can do is free: put a lamp or window **in front of you**, not behind you. Then, in the left panel:
 
 - **Picture quality.** With a cable, choose *High* or *Maximum*. Try the lenses, and lock the brightness if the picture keeps changing when you move.
+- **Focus.** Click the picture to focus on that spot; Velvet keeps the focus there. Under **Focus** you can go back to *Automatic*, or choose *Manual* and use the near/far slider. This needs the same version of Velvet on the iPhone.
 - **Blur background** hides the room behind you.
 - **Colour.** Pick a filter and lower its strength until it looks natural. 50 to 70 % is often enough. *Contrast*, *Saturation* and *Vignette* work with or without a filter.
 - **Framing.** *Follow my face* keeps you in the middle; *Frame me* zooms in once.

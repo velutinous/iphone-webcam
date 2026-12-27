@@ -32,6 +32,10 @@ internal sealed class Settings
     /// <summary>0 = cool, 100 = warm; used when automatic colour is off.</summary>
     public int Warmth { get; set; } = 50;
     public bool LockFocus { get; set; }
+    /// <summary>Focus by hand with <see cref="FocusDistance"/>; wins over <see cref="LockFocus"/>.</summary>
+    public bool ManualFocus { get; set; }
+    /// <summary>0 = near, 100 = far.</summary>
+    public int FocusDistance { get; set; } = 50;
     /// <summary>0 = main, 1 = ultra-wide, 2 = telephoto.</summary>
     public int Lens { get; set; }
     public bool BlurBackground { get; set; }
@@ -83,6 +87,8 @@ internal sealed class Settings
         AutoWarmth = defaults.AutoWarmth;
         Warmth = defaults.Warmth;
         LockFocus = defaults.LockFocus;
+        ManualFocus = defaults.ManualFocus;
+        FocusDistance = defaults.FocusDistance;
         Lens = defaults.Lens;
     }
 

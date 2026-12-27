@@ -677,7 +677,9 @@ public partial class MainWindow : FluentWindow
         AutoWarmthSwitch.IsChecked = Settings.AutoWarmth;
         WarmthSlider.Value = Settings.Warmth;
         WarmthSlider.IsEnabled = !Settings.AutoWarmth;
-        LockFocusSwitch.IsChecked = Settings.LockFocus;
+        FocusCombo.SelectedIndex = Settings.ManualFocus ? 2 : Settings.LockFocus ? 1 : 0;
+        FocusSlider.Value = Settings.FocusDistance;
+        FocusSlider.IsEnabled = Settings.ManualFocus;
     }
 
     private void SavePictureControls()
@@ -689,13 +691,32 @@ public partial class MainWindow : FluentWindow
         Settings.LockBrightness = LockBrightnessSwitch.IsChecked == true;
         Settings.AutoWarmth = AutoWarmthSwitch.IsChecked == true;
         Settings.Warmth = (int)Math.Round(WarmthSlider.Value);
-        Settings.LockFocus = LockFocusSwitch.IsChecked == true;
+        Settings.LockFocus = FocusCombo.SelectedIndex == 1;
+        Settings.ManualFocus = FocusCombo.SelectedIndex == 2;
+        Settings.FocusDistance = (int)Math.Round(FocusSlider.Value);
+        FocusSlider.IsEnabled = Settings.ManualFocus;
         WarmthSlider.IsEnabled = !Settings.AutoWarmth;
         LeaveLook();
         _controller.ApplyPicture();
     }
 
     private void OnPictureChanged(object sender, RoutedEventArgs e) => SavePictureControls();
+
+    /// <summary>Focuses on the clicked spot and keeps that focus.</summary>
+    private void OnPreviewClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (LiveBadge.Visibility != Visibility.Visible) return;
+        FocusCombo.SelectedIndex = 1; // first, because it makes the iPhone focus by itself once more
+        Point spot = e.GetPosition(PreviewImage);
+        if (!Engine.FocusAt((float)(spot.X / PreviewImage.ActualWidth), (float)(spot.Y / PreviewImage.ActualHeight))) return;
+
+        Point ring = e.GetPosition(PreviewHost);
+        FocusRing.Margin = new Thickness(ring.X - FocusRing.Width / 2, ring.Y - FocusRing.Height / 2, 0, 0);
+        FocusRing.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromSeconds(1.2))
+        {
+            BeginTime = TimeSpan.FromSeconds(0.3),
+        });
+    }
 
     private void OnPictureComboChanged(object sender, SelectionChangedEventArgs e) => SavePictureControls();
 

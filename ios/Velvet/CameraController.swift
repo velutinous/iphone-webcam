@@ -40,6 +40,8 @@ final class CameraController: NSObject, ObservableObject {
     private var currentDevice: AVCaptureDevice?
     /// Picture settings from the PC app. Only used on the session queue.
     private var picture = PictureSettings()
+    /// Manual focus from the PC app, 0 (near)...100 (far); nil = automatic. Only used on the session queue.
+    private var focusDistance: Int?
     /// Cancels a pending exposure/focus lock when the settings change again.
     private var lockGeneration = 0
 
@@ -70,6 +72,12 @@ final class CameraController: NSObject, ObservableObject {
             self.blurStrength = strength
             self.clientLock.unlock()
             DispatchQueue.main.async { self.isBlurring = strength > 0 }
+        }
+        server.onFocusRequested = { [weak self] distance in
+            self?.setFocus(distance: distance)
+        }
+        server.onFocusPointRequested = { [weak self] x, y in
+            self?.focus(x: x, y: y)
         }
         server.onLinkChange = { [weak self] cable in
             DispatchQueue.main.async { self?.usesCable = cable }
@@ -201,6 +209,40 @@ final class CameraController: NSObject, ObservableObject {
         }
     }
 
+    /// Sets the focus by hand, 0 (near)...100 (far), or hands it back to the iPhone (nil).
+    func setFocus(distance: Int?) {
+        sessionQueue.async {
+            guard distance != self.focusDistance else { return }
+            self.focusDistance = distance
+            guard self.configured, let device = self.currentDevice else { return }
+            self.applyPicture(to: device, exposure: false)
+        }
+    }
+
+    /// Focuses once on a point of the video frame (0...1 from the top left) and keeps that focus.
+    func focus(x: Double, y: Double) {
+        sessionQueue.async {
+            guard self.configured, let device = self.currentDevice,
+                  device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.autoFocus),
+                  (try? device.lockForConfiguration()) != nil else { return }
+            // Points of interest are relative to the sensor, which is upright in landscape right
+            // for the back cameras and in landscape left for the front camera.
+            let upright: AVCaptureVideoOrientation = device.position == .front ? .landscapeLeft : .landscapeRight
+            self.setFaceDrivenFocus(false, on: device) // or a face would win over the chosen point
+            device.focusPointOfInterest = self.orientation == upright ? CGPoint(x: x, y: y) : CGPoint(x: 1 - x, y: 1 - y)
+            device.focusMode = .autoFocus
+            device.unlockForConfiguration()
+            self.scheduleLocks(on: device)
+        }
+    }
+
+    /// The device must be locked for configuration.
+    private func setFaceDrivenFocus(_ automatic: Bool, on device: AVCaptureDevice) {
+        guard #available(iOS 15.4, *) else { return }
+        device.automaticallyAdjustsFaceDrivenAutoFocusEnabled = automatic
+        if !automatic { device.isFaceDrivenAutoFocusEnabled = false }
+    }
+
     /// Sets exposure, colour and focus. Locks are applied after a moment, once the automatic
     /// exposure and focus have settled on the new values. Must be called on the session queue.
     private func applyPicture(to device: AVCaptureDevice, exposure: Bool = true, focus: Bool = true) {
@@ -224,7 +266,13 @@ final class CameraController: NSObject, ObservableObject {
                 let bias = min(max(picture.exposureBias, device.minExposureTargetBias), device.maxExposureTargetBias)
                 device.setExposureTargetBias(bias, completionHandler: nil)
             }
-            if focus, device.isFocusModeSupported(.continuousAutoFocus) {
+            if focus, let distance = focusDistance, device.isLockingFocusWithCustomLensPositionSupported {
+                device.setFocusModeLocked(lensPosition: Float(distance) / 100, completionHandler: nil)
+            } else if focus, device.isFocusModeSupported(.continuousAutoFocus) {
+                setFaceDrivenFocus(true, on: device)
+                if device.isFocusPointOfInterestSupported {
+                    device.focusPointOfInterest = CGPoint(x: 0.5, y: 0.5)
+                }
                 device.focusMode = .continuousAutoFocus
             }
             device.unlockForConfiguration()
@@ -232,6 +280,12 @@ final class CameraController: NSObject, ObservableObject {
             print("Could not apply picture settings: \(error)")
         }
 
+        scheduleLocks(on: device)
+    }
+
+    /// Locks exposure and focus, if wanted, once they have settled. Must be called on the session queue.
+    private func scheduleLocks(on device: AVCaptureDevice) {
+        let picture = self.picture
         lockGeneration += 1
         guard picture.lockBrightness || picture.lockFocus else { return }
         let generation = lockGeneration
@@ -241,7 +295,7 @@ final class CameraController: NSObject, ObservableObject {
             if picture.lockBrightness, device.isExposureModeSupported(.locked) {
                 device.exposureMode = .locked
             }
-            if picture.lockFocus, device.isFocusModeSupported(.locked) {
+            if picture.lockFocus, self.focusDistance == nil, device.isFocusModeSupported(.locked) {
                 device.focusMode = .locked
             }
             device.unlockForConfiguration()

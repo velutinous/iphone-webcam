@@ -171,6 +171,8 @@ public:
     HRESULT SetFormats(const vcam::CameraFormat& capture, const vcam::CameraFormat& output);
     void SetPicture(const VELVET_PICTURE& picture);
     void SetBackgroundBlur(int32_t strength);
+    void SetFocus(int32_t distance);
+    bool FocusAt(float x, float y);
 
     int32_t GetDevices(VELVET_DEVICE* devices, int32_t capacity);
     void RefreshDevices() { m_browser.Refresh(); }
@@ -194,6 +196,7 @@ private:
     static bool SendFormatCommand(SOCKET s, const vcam::CameraFormat& format);
     static bool SendPictureCommand(SOCKET s, const VELVET_PICTURE& picture);
     static bool SendBlurCommand(SOCKET s, int32_t strength);
+    static bool SendFocusCommand(SOCKET s, int32_t distance);
     HRESULT CreateCameraLocked();
     void CameraMaintenanceLoop();
 
@@ -224,12 +227,14 @@ private:
     std::mutex m_colorLock; // m_lut and m_color
     std::shared_ptr<const ColorLut> m_lut;
     ColorSettings m_color;
+    NormRect m_shownCrop; // part of the iPhone's picture on screen; also under m_colorLock
     // width << 32 | height << 16 | fps
     std::atomic<uint64_t> m_outputFormat{ Pack(vcam::DefaultFormat) };
     std::atomic<uint64_t> m_captureFormat{ Pack(vcam::DefaultFormat) };
 
     VELVET_PICTURE m_picture{ 0, 50, 0, -1, 0, 0 };
     int32_t m_blur = 0;
+    int32_t m_focus = -1;
 
     VELVET_STATE m_state = VELVET_STATE_IDLE;
     std::wstring m_message = L"Not connected";
@@ -384,6 +389,40 @@ void Engine::SetBackgroundBlur(int32_t strength)
     std::lock_guard lock(m_lock);
     m_blur = std::clamp(strength, 0, 100);
     if (m_socket != INVALID_SOCKET) SendBlurCommand(m_socket, m_blur);
+}
+
+bool Engine::SendFocusCommand(SOCKET s, int32_t distance)
+{
+    // 'D' | 0 = automatic, else distance + 1. The high bit is explained in SendPictureCommand.
+    const uint8_t command[2] = { 'D', static_cast<uint8_t>(0x80 | (distance < 0 ? 0 : distance + 1)) };
+    return send(s, reinterpret_cast<const char*>(command), sizeof(command), 0) == sizeof(command);
+}
+
+void Engine::SetFocus(int32_t distance)
+{
+    std::lock_guard lock(m_lock);
+    distance = std::clamp(distance, -1, 100);
+    if (distance == m_focus) return;
+    m_focus = distance;
+    if (m_socket != INVALID_SOCKET) SendFocusCommand(m_socket, m_focus);
+}
+
+bool Engine::FocusAt(float x, float y)
+{
+    // Undo what the effects did to the picture: flips first, then the crop.
+    if (m_mirror != m_rotate180) x = 1 - x;
+    if (m_rotate180) y = 1 - y;
+    {
+        std::lock_guard lock(m_colorLock);
+        x = m_shownCrop.x + x * m_shownCrop.w;
+        y = m_shownCrop.y + y * m_shownCrop.h;
+    }
+    auto percent = [](float v) { return static_cast<uint8_t>(0x80 | static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 100 + 0.5f)); };
+    const uint8_t command[3] = { 'T', percent(x), percent(y) };
+
+    std::lock_guard lock(m_lock);
+    return m_socket != INVALID_SOCKET &&
+           send(m_socket, reinterpret_cast<const char*>(command), sizeof(command), 0) == sizeof(command);
 }
 
 bool Engine::SendPictureCommand(SOCKET s, const VELVET_PICTURE& picture)
@@ -631,6 +670,10 @@ std::wstring Engine::Stream(SOCKET s)
     ULONGLONG lastFacesTick = 0;
     std::vector<NormRect> predicted;
     m_tracker.Reset();
+    {
+        std::lock_guard lock(m_colorLock);
+        m_shownCrop = {};
+    }
     auto lastFrameTime = std::chrono::steady_clock::now();
     vcam::CameraFormat appliedFormat{};
 
@@ -641,6 +684,7 @@ std::wstring Engine::Stream(SOCKET s)
         SendFormatCommand(s, CaptureFormat());
         SendPictureCommand(s, m_picture);
         SendBlurCommand(s, m_blur);
+        SendFocusCommand(s, m_focus);
     }
 
     auto writeFallback = [&](const DecodedFrame& frame) {
@@ -719,6 +763,7 @@ std::wstring Engine::Stream(SOCKET s)
             std::lock_guard lock(m_colorLock);
             params.effects.lut = m_lut;
             params.effects.color = m_color;
+            m_shownCrop = params.crop;
         }
         params.faces = predicted;
         params.hasFaceInfo = phoneSendsFaces;
@@ -859,6 +904,8 @@ VELVET_API HRESULT __stdcall VELVET_SetFormats(int32_t captureWidth, int32_t cap
         { static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(fps) });
 }
 VELVET_API void __stdcall VELVET_SetBackgroundBlur(int32_t strength) { TheEngine().SetBackgroundBlur(strength); }
+VELVET_API void __stdcall VELVET_SetFocus(int32_t distance) { TheEngine().SetFocus(distance); }
+VELVET_API BOOL __stdcall VELVET_FocusAt(float x, float y) { return TheEngine().FocusAt(x, y) ? TRUE : FALSE; }
 VELVET_API const wchar_t* __stdcall VELVET_GetFilterName(int32_t id) { return colorlut::FilterName(id); }
 VELVET_API BOOL __stdcall VELVET_SetFilter(int32_t id)
 {
