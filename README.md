@@ -6,13 +6,18 @@
 Use your iPhone as a **4K webcam** (or 1080p/720p at 60 fps) for Windows 11 over Wi-Fi or a USB cable — a small, open-source alternative to Camo Studio.
 The iPhone streams H.264 video to a desktop app that feeds a virtual camera called **Velvet**, which you can pick in Zoom, Teams, Google Meet, OBS, Discord, the Windows Camera app, …
 
-Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), which most of the code comes from. Velvet adds picture quality controls, a 4K → 1080p mode, a USB cable connection, saved looks and background blur.
+**New here? Follow the [step-by-step guide](docs/GUIDE.md).** Questions: [dev@noface.cc](mailto:dev@noface.cc?subject=Velvet). Velvet is free.
+
+![Velvet on a PC, with a test picture](docs/images/velvet-main.png)
+
+Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), which most of the code comes from. Velvet adds picture quality controls, a 4K → 1080p mode, a USB cable connection, saved looks, background blur, colour filters and colour grading files.
 
 - **Picture quality** controls for the iPhone camera: data rate, lens, brightness, colour warmth, and exposure/focus locks
 - Choose the resolution: **4K 30 fps, 1080p 60/30 fps or 720p 60/30 fps** — or **4K → 1080p**, which films in 4K for apps that only take 1080p
 - **Auto-framing** follows your face (like Center Stage), or **Frame me** zooms in once on demand and keeps that framing
 - **Retouch**: reduce facial redness and smooth skin — applied only to skin on your face
 - **Background blur** in every app, done by the iPhone
+- **Colour filters** and your own **colour grading files** (`.cube` LUTs), at every size including 4K, plus contrast, saturation and vignette
 - **Looks**: save your picture settings under a name and switch in one click
 - GPU-accelerated decoding and effects, low latency, automatic discovery and reconnection
 - Desktop app with live preview, status, mirror/rotate, system tray (*Close to tray*) and *Start with Windows*
@@ -180,7 +185,7 @@ More help: [official AltStore troubleshooting guide](https://faq.altstore.io/alt
 2. Mount the iPhone in **landscape** (either direction — the image is kept upright). The app must stay open in the foreground; the screen won't auto-lock.
 3. In your video app choose the camera **Velvet**.
 
-The desktop app follows the Windows 11 look (light or dark, matching Windows): the **left panel** holds the device and the effects, the **title bar** shows whether an app is using the camera and the chosen resolution, and the **status panel** on the right (toggle with the panel button in the title bar) shows connection details. The **gear** button opens **Settings**: app theme, *Run at startup*, *Close to tray*, connect by IP, automatic reconnection, resolution, GPU decoding and camera status (Ctrl+1…4 switch between its pages).
+The desktop app follows the Windows 11 look (light or dark, matching Windows): the **left panel** holds the device and the effects, the **title bar** shows whether an app is using the camera and the chosen resolution, and the **status panel** on the right (toggle with the panel button in the title bar) shows connection details. The **gear** button opens **Settings**: app theme, *Run at startup*, *Close to tray*, connect by IP, automatic reconnection, resolution, GPU decoding and camera status (Ctrl+1…5 switch between its pages).
 
 Closing the window keeps the camera running in the **system tray**; right-click the tray icon to show or hide the window, switch or disconnect the iPhone, open Settings or quit. Turn off **Close to tray** in Settings if you'd rather have the × button quit the app. The camera switch button on the iPhone toggles front/back camera.
 
@@ -213,6 +218,12 @@ Set up the picture the way you like it, click the save button under **Looks** an
 ### Background blur
 
 **Blur background** hides the room behind you in every video app. The iPhone separates you from the background before it sends the picture, so it doesn't use the PC's processor. It is hardest work for the phone at 4K and 60 fps; if the frame rate drops, choose a smaller format.
+
+### Colour filters and grading files
+
+Pick a **Filter** and set its strength, or adjust contrast, saturation and vignette yourself. To use a colour grading file, click **+** or drop a `.cube` file on the window. Use files made for normal (Rec.709) video. The [guide](docs/GUIDE.md#colour-grading-files-luts) explains where to find them.
+
+The colours are changed on the PC's graphics card, after framing and retouch. On a Snapdragon X Elite this adds about 0.2 ms to a 4K frame.
 
 ### Framing and retouch
 
@@ -307,7 +318,7 @@ git tag v1.2.3 && git push origin v1.2.3
 | [windows/common/SharedFrame.h](windows/common/SharedFrame.h) | Shared-memory contract between the engine and the source DLL |
 | [windows/cli/](windows/cli/) | `VelvetCli.exe`, a console front end for the engine |
 | [windows/installer/](windows/installer/) | Inno Setup script and packaging script |
-| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone) and `UsbTest` (checks the cable connection) |
+| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone), `ColorTest` (checks filters and `.cube` files) and `UsbTest` (checks the cable connection) |
 
 **Protocol.** The iPhone listens on TCP port 5005 and advertises `_velvetcam._tcp` via Bonjour. Each message is `uint32 big-endian length | uint8 type | payload`:
 type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s). Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings, and `B` + `0x80 + strength` (0-100, 0 = off) for the background blur. Over a cable the same connection goes through the usbmux service of iTunes on `127.0.0.1:27015` ([UsbMux.cpp](windows/engine/UsbMux.cpp)). When the network can't keep up, the phone drops frames until the next keyframe.
