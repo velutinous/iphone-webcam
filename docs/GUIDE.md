@@ -137,6 +137,8 @@ A small badge in the bottom right corner tells people you're using Velvet. It's 
 
 We'd love you to keep it. Velvet has no money for adverts, so this is how it grows, and everyone who finds it is one more person who doesn't have to pay a subscription for simple features.
 
+Does it look backwards to you? Discord and some other apps flip your own view like a mirror. The people you call see it the right way round.
+
 Rather not? Turn off **Velvet badge** at the bottom of the left panel. That's free, and nothing else changes.
 
 ## Colour grading files (LUTs)
