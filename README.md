@@ -8,7 +8,7 @@ The iPhone streams H.264 video to a desktop app that feeds a virtual camera call
 
 **New here? Follow the [step-by-step guide](docs/GUIDE.md).** Questions: [dev@noface.cc](mailto:dev@noface.cc?subject=Velvet). Velvet is free.
 
-![Velvet on a PC, showing a live 4K picture from an iPhone](docs/images/velvet-main.png)
+![Velvet on a PC, showing a live 4K picture from an iPhone](docs/images/velvet-live.png)
 
 ## Why Velvet exists
 
