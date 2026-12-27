@@ -3,12 +3,22 @@
 [![Build](https://github.com/velutinous/iphone-webcam/actions/workflows/build.yml/badge.svg)](https://github.com/velutinous/iphone-webcam/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Use your iPhone as a **4K webcam** (or 1080p/720p at 60 fps) for Windows 11 over Wi-Fi or a USB cable — a small, open-source alternative to Camo Studio.
+Use your iPhone as a **4K webcam** (or 1080p/720p at 60 fps) for Windows 11 over Wi-Fi or a USB cable. Free, open source, and no subscription.
 The iPhone streams H.264 video to a desktop app that feeds a virtual camera called **Velvet**, which you can pick in Zoom, Teams, Google Meet, OBS, Discord, the Windows Camera app, …
 
 **New here? Follow the [step-by-step guide](docs/GUIDE.md).** Questions: [dev@noface.cc](mailto:dev@noface.cc?subject=Velvet). Velvet is free.
 
 ![Velvet on a PC, with a test picture](docs/images/velvet-main.png)
+
+## Why Velvet exists
+
+You already own one of the best cameras there is. Using it as a webcam shouldn't need a monthly subscription, and neither should 4K, filters or a blurred background.
+
+So Velvet has no subscription, no paid version, no watermark, no account and no ads. The code is open, so anyone can check it, improve it or keep it going.
+
+**If Velvet saves you a subscription, please give it a star ⭐.** It costs nothing and helps other people find it.
+
+Curious how it works? Read [the full explanation](docs/HOW-IT-WORKS.md).
 
 Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), which most of the code comes from. Velvet adds picture quality controls, a 4K → 1080p mode, a USB cable connection, saved looks, background blur, colour filters and colour grading files.
 
