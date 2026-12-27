@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Velvet.Desktop;
 
@@ -125,6 +126,41 @@ internal static class Engine
 
     [DllImport(Dll, EntryPoint = "VELVET_SetBackgroundBlur")]
     public static extern void SetBackgroundBlur(int strength);
+
+    [DllImport(Dll, EntryPoint = "VELVET_GetFilterName")]
+    private static extern IntPtr GetFilterNamePointer(int id);
+
+    /// <summary>Name of a built-in filter (numbered from 1), or null past the last one.</summary>
+    public static string? GetFilterName(int id) => Marshal.PtrToStringUni(GetFilterNamePointer(id));
+
+    [DllImport(Dll, EntryPoint = "VELVET_SetFilter")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetFilter(int id);
+
+    [DllImport(Dll, EntryPoint = "VELVET_SetFilterFile", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetFilterFile(string path, StringBuilder error, int errorCapacity);
+
+    [DllImport(Dll, EntryPoint = "VELVET_CheckFilterFile", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CheckFilterFile(string path, StringBuilder error, int errorCapacity);
+
+    /// <summary>Uses a .cube file. Returns null, or what's wrong with the file.</summary>
+    public static string? SetFilterFile(string path)
+    {
+        var error = new StringBuilder(256);
+        return SetFilterFile(path, error, error.Capacity) ? null : error.ToString();
+    }
+
+    /// <summary>Checks a .cube file without using it. Returns null, or what's wrong with the file.</summary>
+    public static string? CheckFilterFile(string path)
+    {
+        var error = new StringBuilder(256);
+        return CheckFilterFile(path, error, error.Capacity) ? null : error.ToString();
+    }
+
+    [DllImport(Dll, EntryPoint = "VELVET_SetColor")]
+    public static extern void SetColor(float strength, float contrast, float saturation, float vignette);
 
     [DllImport(Dll, EntryPoint = "VELVET_GetDevices")]
     private static extern int GetDevices([Out] EngineDevice[] devices, int capacity);

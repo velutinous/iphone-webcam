@@ -462,8 +462,124 @@ public partial class MainWindow : FluentWindow
         BlurSlider.Value = Settings.BlurStrength;
         BlurSlider.IsEnabled = Settings.BlurBackground;
         LoadPictureControls();
+        LoadColorControls();
         _initializing = wasInitializing;
     }
+
+    // ----- Colour ----------------------------------------------------------------------------------
+
+    private void LoadColorControls()
+    {
+        bool wasInitializing = _initializing;
+        _initializing = true;
+        List<FilterItem> filters = FilterItem.All();
+        FilterCombo.ItemsSource = filters;
+        FilterCombo.SelectedItem = filters.Find(f => f.Id == Settings.Filter) ?? FilterItem.None;
+        FilterStrengthSlider.Value = Settings.FilterStrength;
+        ContrastSlider.Value = Settings.Contrast;
+        SaturationSlider.Value = Settings.Saturation;
+        VignetteSlider.Value = Settings.Vignette;
+        _initializing = wasInitializing;
+        UpdateColorControls();
+    }
+
+    private void UpdateColorControls()
+    {
+        var filter = FilterCombo.SelectedItem as FilterItem;
+        DeleteFilterButton.IsEnabled = filter?.IsFile == true;
+        FilterStrengthSlider.IsEnabled = filter != null && filter != FilterItem.None;
+        FilterStrengthValue.Text = $"{Settings.FilterStrength} %";
+        ContrastValue.Text = $"{Settings.Contrast:+0;-0;0}";
+        SaturationValue.Text = $"{Settings.Saturation:+0;-0;0}";
+        VignetteValue.Text = $"{Settings.Vignette} %";
+    }
+
+    private void OnFilterSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || FilterCombo.SelectedItem is not FilterItem filter) return;
+        FilterError.IsOpen = false;
+        Settings.Filter = filter.Id;
+        ColorChanged();
+    }
+
+    private void OnColorSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_initializing) return;
+        Settings.FilterStrength = (int)Math.Round(FilterStrengthSlider.Value);
+        Settings.Contrast = (int)Math.Round(ContrastSlider.Value);
+        Settings.Saturation = (int)Math.Round(SaturationSlider.Value);
+        Settings.Vignette = (int)Math.Round(VignetteSlider.Value);
+        ColorChanged();
+    }
+
+    private void ColorChanged()
+    {
+        LeaveLook();
+        UpdateColorControls();
+        _controller.ApplyColor();
+    }
+
+    private void OnResetColorClick(object sender, RoutedEventArgs e)
+    {
+        Settings.Filter = "";
+        Settings.FilterStrength = 100;
+        Settings.Contrast = Settings.Saturation = Settings.Vignette = 0;
+        FilterError.IsOpen = false;
+        LoadColorControls();
+        ColorChanged();
+    }
+
+    private void OnImportFilterClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Add colour grading files",
+            Filter = "Colour grading files (*.cube)|*.cube|All files (*.*)|*.*",
+            Multiselect = true,
+        };
+        if (dialog.ShowDialog(this) == true) ImportFilters(dialog.FileNames);
+    }
+
+    /// <summary>Adds the files and switches to the last one that works.</summary>
+    private void ImportFilters(string[] files)
+    {
+        FilterItem? added = null;
+        string? problem = null;
+        foreach (string file in files)
+        {
+            FilterItem? filter = FilterItem.Import(file, out string? error);
+            if (filter != null) added = filter;
+            else problem = $"{System.IO.Path.GetFileName(file)}: {error}";
+        }
+        FilterError.Message = problem ?? "";
+        FilterError.IsOpen = problem != null;
+        if (added == null) return;
+        Settings.Filter = added.Id;
+        LoadColorControls();
+        ColorChanged();
+    }
+
+    private void OnDeleteFilterClick(object sender, RoutedEventArgs e)
+    {
+        if (FilterCombo.SelectedItem is not FilterItem { IsFile: true } filter) return;
+        filter.Delete();
+        Settings.Filter = "";
+        LoadColorControls();
+        ColorChanged();
+    }
+
+    private void OnFileDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnFileDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files) ImportFilters(files);
+    }
+
+    private void OnHelpClick(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke("Help");
 
     /// <summary>Refills the list and selects a look (or none) without applying it.</summary>
     private void ShowLooks(Look? selected)

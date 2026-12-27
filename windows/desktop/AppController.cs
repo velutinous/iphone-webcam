@@ -15,6 +15,9 @@ internal sealed record DeviceItem(string Name, string Address, ushort Port)
     /// <summary>The iPhone on the USB cable. Always in the list; the engine knows it by this address.</summary>
     public static readonly DeviceItem Cable = new("iPhone on the cable", "usb", Engine.DefaultPort);
 
+    /// <summary>What screen readers announce in the list.</summary>
+    public override string ToString() => Name;
+
     public string Endpoint => Address == Cable.Address ? "USB, needs iTunes" : $"{Address}:{Port}";
 }
 
@@ -173,6 +176,7 @@ internal sealed class AppController
         ApplyFormat();
         ApplyPicture();
         ApplyBlur();
+        ApplyColor();
         ApplyEffects();
     }
 
@@ -247,7 +251,22 @@ internal sealed class AppController
         Engine.ResetFraming(); // a look doesn't include a "Frame me" crop
         ApplyPicture();
         ApplyBlur();
+        ApplyColor();
         ApplyEffects();
+    }
+
+    private string? _activeFilter;
+
+    /// <summary>Pushes the filter and colour settings to the engine and schedules a save.</summary>
+    public void ApplyColor()
+    {
+        if (Settings.Filter != _activeFilter) // reading a file takes a moment, so only when it changes
+        {
+            FilterItem.Use(Settings.Filter);
+            _activeFilter = Settings.Filter;
+        }
+        Engine.SetColor(Settings.FilterStrength / 100f, Settings.Contrast / 100f, Settings.Saturation / 100f, Settings.Vignette / 100f);
+        ScheduleSave();
     }
 
     /// <summary>On-demand framing: frame the face(s) now and keep that framing (turns auto-framing off).</summary>

@@ -38,6 +38,17 @@ internal sealed class Settings
     /// <summary>1..100, used when the background blur is on.</summary>
     public int BlurStrength { get; set; } = 50;
 
+    /// <summary>Colour filter: "" (none), "builtin:3" or "file:Name.cube" (see <see cref="FilterItem"/>).</summary>
+    public string Filter { get; set; } = "";
+    /// <summary>0..100, how much of the filter to use.</summary>
+    public int FilterStrength { get; set; } = 100;
+    /// <summary>-100..100, 0 = unchanged.</summary>
+    public int Contrast { get; set; }
+    /// <summary>-100..100, 0 = unchanged.</summary>
+    public int Saturation { get; set; }
+    /// <summary>0..100, darker corners.</summary>
+    public int Vignette { get; set; }
+
     /// <summary>Saved looks, in alphabetical order.</summary>
     public List<Look> Looks { get; set; } = new();
 
@@ -81,6 +92,9 @@ internal sealed class Settings
     public static void UseProfile(string folderName) =>
         FilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), folderName, "settings.json");
 
+    /// <summary>Folder next to the settings that holds the imported .cube files.</summary>
+    public static string FiltersFolder => Path.Combine(Path.GetDirectoryName(FilePath)!, "Filters");
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static Settings Load()
@@ -114,6 +128,7 @@ internal sealed class Settings
     {
         Settings settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? new Settings();
         settings.Looks ??= new();
+        settings.Filter ??= "";
         settings.Looks.RemoveAll(look => string.IsNullOrWhiteSpace(look?.Name));
         return settings;
     }

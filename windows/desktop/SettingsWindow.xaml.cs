@@ -12,7 +12,7 @@ public partial class SettingsWindow : FluentWindow
         ThemeService.Register(this);
     }
 
-    // Ctrl+1..4 switch pages (keyboard access; the navigation items aren't reachable via UI Automation).
+    // Ctrl+1..5 switch pages (keyboard access; the navigation items aren't reachable via UI Automation).
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
         if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
@@ -22,7 +22,8 @@ public partial class SettingsWindow : FluentWindow
                 System.Windows.Input.Key.D1 => "General",
                 System.Windows.Input.Key.D2 => "Devices",
                 System.Windows.Input.Key.D3 => "Video",
-                System.Windows.Input.Key.D4 => "About",
+                System.Windows.Input.Key.D4 => "Help",
+                System.Windows.Input.Key.D5 => "About",
                 _ => null,
             };
             if (page != null)
@@ -34,13 +35,14 @@ public partial class SettingsWindow : FluentWindow
         base.OnPreviewKeyDown(e);
     }
 
-    /// <summary>Shows a page by name: "General", "Devices", "Video" or "About".</summary>
+    /// <summary>Shows a page by name: "General", "Devices", "Video", "Help" or "About".</summary>
     public void ShowPage(string name)
     {
         Type page = name switch
         {
             "Devices" => typeof(Pages.DevicesPage),
             "Video" => typeof(Pages.VideoPage),
+            "Help" => typeof(Pages.HelpPage),
             "About" => typeof(Pages.AboutPage),
             _ => typeof(Pages.GeneralPage),
         };

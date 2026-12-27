@@ -220,5 +220,4 @@ final class StreamServer {
         message.append(payload)
         return message
     }
-
 }

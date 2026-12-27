@@ -10,6 +10,18 @@ public partial class App : Application
 {
     public const string RepositoryUrl = "https://github.com/velutinous/iphone-webcam";
     public const string ReadmeUrl = RepositoryUrl + "#readme";
+    public const string GuideUrl = RepositoryUrl + "/blob/main/docs/GUIDE.md";
+    public const string SupportEmail = "dev@noface.cc";
+
+    /// <summary>Starts an email to support. The user sees and sends it; nothing is sent by Velvet.</summary>
+    public static void EmailSupport()
+    {
+        EngineStatus s = Controller.Status;
+        string body = "What happened, and what did you expect?\n\n\n\n--- Details that help us ---\n" +
+                      $"Velvet {AppController.Version}, Windows {Environment.OSVersion.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}\n" +
+                      $"Status: {s.State}, format {Controller.Settings.OutputFormat}, decoder {s.Decoder}\n";
+        OpenUrl($"mailto:{SupportEmail}?subject={Uri.EscapeDataString("Velvet " + AppController.Version)}&body={Uri.EscapeDataString(body.Replace("\n", "\r\n"))}");
+    }
 
     private const string InstanceMutexName = "Velvet.Desktop.SingleInstance";
     private const string ShowEventName = "Velvet.Desktop.Show";

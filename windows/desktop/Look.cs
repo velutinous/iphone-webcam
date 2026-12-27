@@ -14,6 +14,11 @@ internal sealed class Look
     public int Lens { get; set; }
     public bool BlurBackground { get; set; }
     public int BlurStrength { get; set; } = 50;
+    public string Filter { get; set; } = "";
+    public int FilterStrength { get; set; } = 100;
+    public int Contrast { get; set; }
+    public int Saturation { get; set; }
+    public int Vignette { get; set; }
     public bool AutoFraming { get; set; }
     public int Framing { get; set; } = 50;
     public bool Retouch { get; set; }
@@ -35,6 +40,11 @@ internal sealed class Look
         Lens = s.Lens,
         BlurBackground = s.BlurBackground,
         BlurStrength = s.BlurStrength,
+        Filter = s.Filter,
+        FilterStrength = s.FilterStrength,
+        Contrast = s.Contrast,
+        Saturation = s.Saturation,
+        Vignette = s.Vignette,
         AutoFraming = s.AutoFraming,
         Framing = s.Framing,
         Retouch = s.IsRetouchOn,
@@ -53,6 +63,11 @@ internal sealed class Look
         s.Lens = Lens;
         s.BlurBackground = BlurBackground;
         s.BlurStrength = BlurStrength;
+        s.Filter = Filter ?? "";
+        s.FilterStrength = FilterStrength;
+        s.Contrast = Contrast;
+        s.Saturation = Saturation;
+        s.Vignette = Vignette;
         s.AutoFraming = AutoFraming;
         s.Framing = Framing;
         s.RetouchEnabled = Retouch;

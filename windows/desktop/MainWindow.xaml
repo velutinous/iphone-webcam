@@ -5,7 +5,7 @@
                  Title="Velvet" Width="1280" Height="800" MinWidth="1000" MinHeight="640"
                  Icon="Assets/AppIcon.ico" WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round"
-                 UseLayoutRounding="True">
+                 UseLayoutRounding="True" AllowDrop="True" DragOver="OnFileDragOver" Drop="OnFileDrop">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -53,6 +53,9 @@
                     <ui:Button x:Name="StatusPanelButton" Appearance="Transparent" BorderThickness="0" Padding="8"
                                Icon="{ui:SymbolIcon PanelRight24}" ToolTip="Show or hide the status panel" AutomationProperties.Name="Status panel"
                                WindowChrome.IsHitTestVisibleInChrome="True" Click="OnStatusPanelClick" />
+                    <ui:Button Appearance="Transparent" BorderThickness="0" Padding="8" Margin="2,0,0,0"
+                               Icon="{ui:SymbolIcon QuestionCircle24}" ToolTip="Help" AutomationProperties.Name="Help"
+                               WindowChrome.IsHitTestVisibleInChrome="True" Click="OnHelpClick" />
                     <ui:Button Appearance="Transparent" BorderThickness="0" Padding="8" Margin="2,0,0,0"
                                Icon="{ui:SymbolIcon Settings24}" ToolTip="Settings" AutomationProperties.Name="Settings"
                                WindowChrome.IsHitTestVisibleInChrome="True" Click="OnSettingsClick" />
@@ -224,6 +227,59 @@
 
                         <Border Style="{StaticResource PanelDivider}" />
 
+                        <!-- Colour (applied on this PC's graphics card) -->
+                        <Grid>
+                            <TextBlock Text="Colour" Style="{StaticResource SectionLabel}" Margin="2,0,0,0" />
+                            <ui:Button HorizontalAlignment="Right" Padding="10,5" Icon="{ui:SymbolIcon ArrowReset24}" Content="Reset"
+                                       AutomationProperties.Name="Reset colour" ToolTip="Back to the camera's own colours" Click="OnResetColorClick" />
+                        </Grid>
+                        <TextBlock Text="Filter" Margin="2,10,0,4" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="FilterCombo" AutomationProperties.Name="Filter" DisplayMemberPath="Name"
+                                      SelectionChanged="OnFilterSelected" />
+                            <ui:Button Grid.Column="1" Margin="6,0,0,0" Padding="9" Icon="{ui:SymbolIcon Add24}"
+                                       ToolTip="Add a colour grading file (.cube LUT). You can also drop files on this window."
+                                       AutomationProperties.Name="Add filter file" Click="OnImportFilterClick" />
+                            <ui:Button x:Name="DeleteFilterButton" Grid.Column="2" Margin="6,0,0,0" Padding="9" Icon="{ui:SymbolIcon Delete24}"
+                                       ToolTip="Remove this file from Velvet" AutomationProperties.Name="Remove filter file" Click="OnDeleteFilterClick" />
+                        </Grid>
+                        <ui:InfoBar x:Name="FilterError" Severity="Error" IsClosable="True" Title="Can't use this file" Margin="0,8,0,0" />
+                        <Grid Margin="2,10,2,0">
+                            <TextBlock Text="Filter strength" />
+                            <TextBlock x:Name="FilterStrengthValue" HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <Slider x:Name="FilterStrengthSlider" AutomationProperties.Name="Filter strength" Minimum="0" Maximum="100" SmallChange="2" LargeChange="10"
+                                IsMoveToPointEnabled="True" ValueChanged="OnColorSliderChanged" ToolTip="How much of the filter to use" />
+                        <Grid Margin="2,10,2,0">
+                            <TextBlock Text="Contrast" />
+                            <TextBlock x:Name="ContrastValue" HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <Slider x:Name="ContrastSlider" AutomationProperties.Name="Contrast" Minimum="-100" Maximum="100" SmallChange="2" LargeChange="10"
+                                IsMoveToPointEnabled="True" ValueChanged="OnColorSliderChanged" ToolTip="Difference between dark and bright" />
+                        <Grid Margin="2,10,2,0">
+                            <TextBlock Text="Saturation" />
+                            <TextBlock x:Name="SaturationValue" HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <Slider x:Name="SaturationSlider" AutomationProperties.Name="Saturation" Minimum="-100" Maximum="100" SmallChange="2" LargeChange="10"
+                                IsMoveToPointEnabled="True" ValueChanged="OnColorSliderChanged" ToolTip="How strong the colours are; all the way left is black and white" />
+                        <Grid Margin="2,10,2,0">
+                            <TextBlock Text="Vignette" />
+                            <TextBlock x:Name="VignetteValue" HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <Slider x:Name="VignetteSlider" AutomationProperties.Name="Vignette" Minimum="0" Maximum="100" SmallChange="2" LargeChange="10"
+                                IsMoveToPointEnabled="True" ValueChanged="OnColorSliderChanged" ToolTip="Darkens the corners" />
+
+                        <Border Style="{StaticResource PanelDivider}" />
+
                         <!-- Framing -->
                         <TextBlock Text="Framing" Style="{StaticResource SectionLabel}" Margin="2,0,0,4" />
                         <Grid Margin="2,4,0,0" ToolTip="Zoom in and smoothly follow your face (or all faces) as you move">
@@ -303,7 +359,7 @@
 
                         <ui:InfoBar x:Name="EffectsInfoBar" Margin="0,14,0,0" Severity="Warning" IsClosable="False"
                                     Title="Effects unavailable"
-                                    Message="Auto-framing and retouch need a DirectX 11 graphics card." />
+                                    Message="Colour, auto-framing and retouch need a DirectX 11 graphics card." />
                     </StackPanel>
                 </ScrollViewer>
             </Border>
@@ -325,6 +381,8 @@
                                    Foreground="#F2FFFFFF" HorizontalAlignment="Center" TextAlignment="Center" />
                         <TextBlock x:Name="OverlayText" Margin="0,6,0,0" FontSize="13" TextWrapping="Wrap"
                                    Foreground="#B3FFFFFF" HorizontalAlignment="Center" TextAlignment="Center" />
+                        <ui:Button Margin="0,18,0,0" HorizontalAlignment="Center" Appearance="Primary"
+                                   Icon="{ui:SymbolIcon QuestionCircle24}" Content="How to connect" Click="OnHelpClick" />
                     </StackPanel>
                     <Border x:Name="LiveBadge" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14"
                             Background="#B3000000" CornerRadius="4" Padding="8,3">
