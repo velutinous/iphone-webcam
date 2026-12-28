@@ -3,6 +3,7 @@
 #include "Background.h"
 #include "ColorLut.h"
 #include "Outline.h"
+#include "Overlay.h"
 
 #include <memory>
 #include <vector>
@@ -35,6 +36,7 @@ struct EffectSettings
     std::shared_ptr<const ColorLut> lut; // colour filter, or null
     std::shared_ptr<const BackgroundImage> background; // shown instead of the room, or null
     LightSettings light;
+    std::shared_ptr<const OverlayImage> overlay; // laid over the finished picture, or null
     bool badge = false;                  // show the "Velvet" badge in a corner
 };
 

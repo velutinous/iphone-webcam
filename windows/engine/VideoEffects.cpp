@@ -40,7 +40,8 @@ namespace
         float backgroundOn;    // 1: show the background picture instead of the room
         float hasOutline;      // 0: nobody is known to be in this frame, so the background covers all of it
         float backgroundLod;   // detail level that fits the output size
-        float pad3[3];
+        float overlayOn;       // 1: lay the overlay over the picture
+        float pad3[2];
         float lightDirection[3]; // towards the light in the input picture: right, down, towards the viewer
         float lightStrength;     // 0: no light
         float lightColor[3];
@@ -57,6 +58,7 @@ Texture2D<float4> BadgeImage : register(t3); // premultiplied alpha
 Texture2D<float4> Background : register(t4);
 Texture2D<float>  Outline : register(t5);    // covers the whole input picture
 Texture2D<float>  Shape : register(t6);      // same area: how far the people stand out, very smooth
+Texture2D<float4> OverlayImage : register(t7); // premultiplied alpha, covers the whole output
 SamplerState Linear    : register(s0);
 
 cbuffer Params : register(b0)
@@ -84,7 +86,8 @@ cbuffer Params : register(b0)
     float  BackgroundOn;
     float  HasOutline;
     float  BackgroundLod;
-    float3 Pad3;
+    float  OverlayOn;
+    float2 Pad3;
     float3 LightDirection;
     float  LightStrength;
     float3 LightColor;
@@ -259,6 +262,13 @@ float4 BadgeAt(float2 outUV)
     return BadgeImage.SampleLevel(Linear, c, 0);
 }
 
+// Also placed in the output. Lies over everything but the badge.
+float4 OverlayAt(float2 outUV)
+{
+    if (OverlayOn < 0.5) return 0;
+    return OverlayImage.SampleLevel(Linear, outUV, 0);
+}
+
 float PictureY(VSOut i)
 {
     float2 p;
@@ -312,7 +322,11 @@ float PS_Y(VSOut i) : SV_Target
 {
     float4 b = BadgeAt(i.uv);
     if (b.a > 0.999) return (dot(b.rgb, float3(0.2126, 0.7152, 0.0722)) * 219 + 16) / 255;
-    return PictureY(i) * (1 - b.a) + (dot(b.rgb, float3(0.2126, 0.7152, 0.0722)) * 219 + 16 * b.a) / 255;
+    float4 o = OverlayAt(i.uv);
+    float y = 0;
+    [branch] if (o.a <= 0.999) y = PictureY(i); // else it's hidden anyway
+    y = y * (1 - o.a) + (dot(o.rgb, float3(0.2126, 0.7152, 0.0722)) * 219 + 16 * o.a) / 255;
+    return y * (1 - b.a) + (dot(b.rgb, float3(0.2126, 0.7152, 0.0722)) * 219 + 16 * b.a) / 255;
 }
 
 float2 PictureUV(VSOut i)
@@ -341,12 +355,20 @@ float2 PictureUV(VSOut i)
     return cbcr;
 }
 
+// Cb and Cr of a colour with premultiplied alpha, to be added to what shines through.
+float2 LayerUV(float4 c)
+{
+    float y = dot(c.rgb, float3(0.2126, 0.7152, 0.0722));
+    return (float2((c.b - y) / 1.8556, (c.r - y) / 1.5748) * 224 + 128 * c.a) / 255;
+}
+
 float2 PS_UV(VSOut i) : SV_Target
 {
-    float4 b = BadgeAt(i.uv);
-    float y = dot(b.rgb, float3(0.2126, 0.7152, 0.0722));
-    float2 cbcr = (float2((b.b - y) / 1.8556, (b.r - y) / 1.5748) * 224 + 128 * b.a) / 255;
-    return PictureUV(i) * (1 - b.a) + cbcr;
+    float4 b = BadgeAt(i.uv), o = OverlayAt(i.uv);
+    float2 cbcr = 0;
+    [branch] if (o.a <= 0.999) cbcr = PictureUV(i);
+    cbcr = cbcr * (1 - o.a) + LayerUV(o);
+    return cbcr * (1 - b.a) + LayerUV(b);
 }
 )hlsl";
 
@@ -562,6 +584,52 @@ HRESULT VideoEffects::EnsureBackground(const std::shared_ptr<const BackgroundIma
     return S_OK;
 }
 
+HRESULT VideoEffects::EnsureOverlay(const OverlayImage* image)
+{
+    if ((image ? image->id : 0) == m_overlayId) return S_OK;
+    if (!image)
+    {
+        m_overlayView.Reset();
+        m_overlayTexture.Reset();
+        m_overlayUpload.Reset();
+        m_overlayId = 0;
+        return S_OK;
+    }
+
+    // A clock or a moving picture changes often, so the textures stay as long as the size does.
+    ComPtr<ID3D11Texture2D> texture = m_overlayTexture, upload = m_overlayUpload;
+    ComPtr<ID3D11ShaderResourceView> view = m_overlayView;
+    UINT first = 0, end = image->height;
+    if (m_overlayId != 0 && m_overlayId == image->after) // the textures hold the picture it was compared with
+    {
+        first = image->firstRow;
+        end = image->endRow;
+    }
+    else if (m_overlayId == 0 || m_overlayW != image->width || m_overlayH != image->height)
+    {
+        HRESULT hr = CreateTexture(m_gpu->Device(), image->width, image->height, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, texture);
+        if (SUCCEEDED(hr)) hr = CreateTexture(m_gpu->Device(), image->width, image->height, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_WRITE, upload);
+        if (SUCCEEDED(hr)) hr = m_gpu->Device()->CreateShaderResourceView(texture.Get(), nullptr, view.ReleaseAndGetAddressOf());
+        if (FAILED(hr)) return hr;
+    }
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    HRESULT hr = m_gpu->Context()->Map(upload.Get(), 0, D3D11_MAP_WRITE, 0, &mapped);
+    if (FAILED(hr)) return hr;
+    const size_t row = size_t(image->width) * 4;
+    for (UINT y = first; y < end; ++y)
+        memcpy(static_cast<uint8_t*>(mapped.pData) + size_t(y) * mapped.RowPitch, &image->bgra[size_t(y) * image->width], row);
+    m_gpu->Context()->Unmap(upload.Get(), 0);
+    const D3D11_BOX rows{ 0, first, 0, image->width, end, 1 };
+    m_gpu->Context()->CopySubresourceRegion(texture.Get(), 0, 0, first, 0, upload.Get(), 0, &rows);
+    m_overlayTexture = std::move(texture);
+    m_overlayUpload = std::move(upload);
+    m_overlayView = std::move(view);
+    m_overlayId = image->id;
+    m_overlayW = image->width;
+    m_overlayH = image->height;
+    return S_OK;
+}
+
 HRESULT VideoEffects::UploadOutline(const Outline& outline)
 {
     if (!m_outline || m_outlineW != outline.width || m_outlineH != outline.height)
@@ -679,8 +747,13 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     if (SUCCEEDED(hr)) hr = EnsureLut(params.effects.lut);
     if (SUCCEEDED(hr)) hr = EnsureBackground(params.effects.background);
     if (FAILED(hr)) return hr;
+    // The older overlay won't do: the new one may be there to cover the camera. The caller draws this frame
+    // without the graphics card instead.
+    hr = EnsureOverlay(params.effects.overlay.get());
+    if (FAILED(hr)) return hr;
 
     Constants c{};
+    c.overlayOn = m_overlayId != 0 ? 1.0f : 0.0f;
     if (m_background)
     {
         c.backgroundOn = 1;
@@ -824,8 +897,8 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     ID3D11Buffer* buffers[] = { m_constants.Get() };
     context->PSSetConstantBuffers(0, 1, buffers);
     ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get(), m_lutView.Get(), m_badgeView.Get(),
-                                          m_backgroundView.Get(), m_outlineView.Get(), m_shapeView.Get() };
-    context->PSSetShaderResources(0, 7, views);
+                                          m_backgroundView.Get(), m_outlineView.Get(), m_shapeView.Get(), m_overlayView.Get() };
+    context->PSSetShaderResources(0, ARRAYSIZE(views), views);
     ID3D11SamplerState* samplers[] = { m_sampler.Get() };
     context->PSSetSamplers(0, 1, samplers);
     context->RSSetState(nullptr);
@@ -849,8 +922,8 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
 
     ID3D11RenderTargetView* none[] = { nullptr };
     context->OMSetRenderTargets(1, none, nullptr);
-    ID3D11ShaderResourceView* noViews[7] = {};
-    context->PSSetShaderResources(0, 7, noViews);
+    ID3D11ShaderResourceView* noViews[ARRAYSIZE(views)] = {};
+    context->PSSetShaderResources(0, ARRAYSIZE(noViews), noViews);
 
     context->CopyResource(m_readY.Get(), m_outY.Get());
     context->CopyResource(m_readUV.Get(), m_outUV.Get());

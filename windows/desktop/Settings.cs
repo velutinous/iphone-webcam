@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -70,6 +71,11 @@ internal sealed class Settings
     /// <summary>Saved looks, in alphabetical order.</summary>
     public List<Look> Looks { get; set; } = new();
 
+    /// <summary>Shown on top of the picture, the last one in front. Not part of a look.</summary>
+    [JsonConverter(typeof(OverlayListConverter))]
+    public List<OverlayItem> Overlays { get; set; } = new();
+    public const int MaxOverlays = 20;
+
     /// <summary>Retouch on/off; the strengths below are kept when it's switched off.
     /// Null in settings from version 1.1, where retouch was on whenever a strength was above 0.</summary>
     public bool? RetouchEnabled { get; set; }
@@ -118,6 +124,12 @@ internal sealed class Settings
     /// <summary>Folder next to the settings that holds the added background pictures.</summary>
     public static string BackgroundsFolder => Path.Combine(Path.GetDirectoryName(FilePath)!, "Backgrounds");
 
+    /// <summary>Folder next to the settings that holds the pictures used as overlays.</summary>
+    public static string OverlaysFolder => Path.Combine(Path.GetDirectoryName(FilePath)!, "Overlays");
+
+    /// <summary>True if overlays may have been left out while loading. Their pictures are kept then, in case the file is put back.</summary>
+    internal static bool OverlaysLost { get; set; }
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static Settings Load()
@@ -143,6 +155,7 @@ internal sealed class Settings
         catch (Exception)
         {
             // Corrupt or unreadable settings: start with defaults.
+            OverlaysLost = true;
         }
         return new Settings { RetouchEnabled = false };
     }
@@ -154,7 +167,65 @@ internal sealed class Settings
         settings.Filter ??= "";
         settings.Background ??= "";
         settings.Looks.RemoveAll(look => string.IsNullOrWhiteSpace(look?.Name));
+        settings.Overlays = RepairOverlays(settings.Overlays, DateTime.UtcNow);
         return settings;
+    }
+
+    /// <summary>Makes a list from a damaged or hand-edited file safe to use.</summary>
+    internal static List<OverlayItem> RepairOverlays(List<OverlayItem>? items, DateTime now)
+    {
+        var repaired = new List<OverlayItem>();
+        var ids = new HashSet<string>();
+        foreach (OverlayItem? item in items ?? new())
+        {
+            if (item == null || !Enum.IsDefined(item.Kind))
+            {
+                OverlaysLost = true;
+                continue;
+            }
+            var defaults = new OverlayItem();
+            if (string.IsNullOrWhiteSpace(item.Id) || !ids.Add(item.Id))
+            {
+                item.Id = defaults.Id;
+                ids.Add(item.Id);
+            }
+            item.X = Number(item.X, 0, 1, defaults.X);
+            item.Y = Number(item.Y, 0, 1, defaults.Y);
+            item.Size = Number(item.Size, 2, 100, defaults.Size);
+            item.Rotation = Number(item.Rotation, -180, 180, defaults.Rotation);
+            // A cover is there to hide the picture, so it never lets it through.
+            item.Opacity = item.Kind == OverlayKind.Cover ? 100 : Math.Clamp(item.Opacity, 5, 100);
+            item.Text = Shorten(item.Text);
+            item.Detail = Shorten(item.Detail);
+            item.File ??= "";
+            item.Color = ParseColor(item.Color) ?? defaults.Color;
+            item.Accent = ParseColor(item.Accent) ?? defaults.Accent;
+            item.Minutes = Math.Clamp(item.Minutes, 1, 60);
+            // A countdown that ended while Velvet was closed waits to be started again. One that would
+            // run longer than it can (the PC's clock was changed) does too.
+            if (item.EndsAtUtc is { } end && (end <= now || end > now.AddMinutes(item.Minutes))) item.EndsAtUtc = null;
+            repaired.Add(item);
+        }
+        // Too many: covers stay, because someone may rely on being hidden.
+        while (repaired.Count > MaxOverlays)
+        {
+            int last = repaired.FindLastIndex(i => i.Kind != OverlayKind.Cover);
+            repaired.RemoveAt(last >= 0 ? last : repaired.Count - 1);
+            OverlaysLost = true;
+        }
+        return repaired;
+
+        static double Number(double value, double min, double max, double fallback) =>
+            double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
+        static string Shorten(string? text) => text == null ? "" : text.Length > 500 ? text[..500] : text;
+    }
+
+    /// <summary>"#RRGGBB" from what someone typed ("7b2340", "#fff"), or null if it isn't a colour.</summary>
+    internal static string? ParseColor(string? text)
+    {
+        string hex = (text ?? "").Trim().TrimStart('#').ToUpperInvariant();
+        if (hex.Length == 3) hex = string.Concat(hex.Select(c => new string(c, 2)));
+        return hex.Length == 6 && hex.All(char.IsAsciiHexDigit) ? "#" + hex : null;
     }
 
     public void Save()
@@ -168,5 +239,40 @@ internal sealed class Settings
         {
             // Settings are a convenience; never crash because they can't be written.
         }
+    }
+}
+
+/// <summary>Reads the overlays one by one, so a damaged one is left out instead of losing every setting.</summary>
+internal sealed class OverlayListConverter : JsonConverter<List<OverlayItem>>
+{
+    public override List<OverlayItem> Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        var items = new List<OverlayItem>();
+        using JsonDocument document = JsonDocument.ParseValue(ref reader);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            Settings.OverlaysLost = true;
+            return items;
+        }
+        foreach (JsonElement element in document.RootElement.EnumerateArray())
+        {
+            try
+            {
+                if (element.Deserialize<OverlayItem>(options) is { } item) items.Add(item);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+            {
+                // Damaged, or from a newer version.
+                Settings.OverlaysLost = true;
+            }
+        }
+        return items;
+    }
+
+    public override void Write(Utf8JsonWriter writer, List<OverlayItem> value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (OverlayItem item in value) JsonSerializer.Serialize(writer, item, options);
+        writer.WriteEndArray();
     }
 }

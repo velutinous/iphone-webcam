@@ -190,6 +190,7 @@ public partial class App : Application
     {
         if (!_engineRunning) return;
         _engineRunning = false;
+        _controller?.Stop(); // draws overlays into the engine until it's stopped
         Engine.Shutdown(); // also removes the virtual camera
     }
 

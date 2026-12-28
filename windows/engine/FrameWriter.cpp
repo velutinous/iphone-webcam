@@ -83,7 +83,7 @@ void FrameWriter::EndFrame(LONG slot, bool shared, const uint8_t* y, const uint8
     if (m_previewEnabled) UpdatePreview(y, uv);
 }
 
-void FrameWriter::Write(const DecodedFrame& frame)
+void FrameWriter::Write(const DecodedFrame& frame, const OverlayImage* overlay)
 {
     const uint32_t W = m_width, H = m_height;
     if (frame.width < 2 || frame.height < 2 || !frame.y) return;
@@ -95,6 +95,7 @@ void FrameWriter::Write(const DecodedFrame& frame)
 
     Scale(frame, dstY, dstUV);
     ApplyTransform(dstY, dstUV);
+    if (overlay) DrawOverlay(*overlay, dstY, dstUV);
     EndFrame(slot, shared, dstY, dstUV);
 }
 
@@ -211,6 +212,36 @@ void FrameWriter::ApplyTransform(uint8_t* y, uint8_t* uv)
         for (uint32_t row = 0; row < H / 4; ++row)
             std::swap_ranges(uv + static_cast<size_t>(row) * W, uv + static_cast<size_t>(row + 1) * W,
                              uv + static_cast<size_t>(H / 2 - 1 - row) * W);
+    }
+}
+
+// Same colours as in the effects' shader (BT.709 video range), in 16-bit fixed point.
+void FrameWriter::DrawOverlay(const OverlayImage& overlay, uint8_t* y, uint8_t* uv)
+{
+    const uint32_t W = m_width, H = m_height;
+    std::vector<uint32_t> xmap(W);
+    for (uint32_t x = 0; x < W; ++x) xmap[x] = static_cast<uint32_t>(uint64_t(x) * overlay.width / W);
+    for (uint32_t row = 0; row + 1 < H; row += 2)
+    {
+        const uint32_t* src[2];
+        for (uint32_t i = 0; i < 2; ++i) src[i] = &overlay.bgra[uint64_t(row + i) * overlay.height / H * overlay.width];
+        uint8_t* dstY = y + static_cast<size_t>(row) * W;
+        uint8_t* dstUV = uv + static_cast<size_t>(row / 2) * W;
+        for (uint32_t x = 0; x + 1 < W; x += 2)
+        {
+            const uint32_t block[4] = { src[0][xmap[x]], src[0][xmap[x + 1]], src[1][xmap[x]], src[1][xmap[x + 1]] };
+            if ((block[0] | block[1] | block[2] | block[3]) == 0) continue;
+            int r = 0, g = 0, b = 0, a = 0; // sums of the four pixels that share a colour
+            for (uint32_t i = 0; i < 4; ++i)
+            {
+                const int pb = block[i] & 0xFF, pg = (block[i] >> 8) & 0xFF, pr = (block[i] >> 16) & 0xFF, pa = block[i] >> 24;
+                uint8_t& out = dstY[(i / 2) * W + x + i % 2];
+                out = Clamp((out * (255 - pa) * 257 + pr * 11966 + pg * 40254 + pb * 4064 + pa * 4112 + 32768) >> 16);
+                r += pr; g += pg; b += pb; a += pa;
+            }
+            dstUV[x] = Clamp((dstUV[x] * (1020 - a) * 257 - r * 6596 - g * 22189 + b * 28785 + a * 32896 + 131072) >> 18);
+            dstUV[x + 1] = Clamp((dstUV[x + 1] * (1020 - a) * 257 + r * 28785 - g * 26145 - b * 2640 + a * 32896 + 131072) >> 18);
+        }
     }
 }
 

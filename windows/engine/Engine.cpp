@@ -166,6 +166,7 @@ public:
         m_lut = std::move(lut);
     }
     void SetBadge(bool show) { m_badge = show; }
+    bool SetOverlay(const uint8_t* bgra, int32_t width, int32_t height, int32_t stride) { return m_overlay.Set(bgra, width, height, stride); }
 
     void SetColor(const ColorSettings& color)
     {
@@ -225,6 +226,7 @@ private:
     std::atomic<bool> m_hardwareDecode{ true };
     std::atomic<bool> m_mirror{ false };
     std::atomic<bool> m_badge{ false };
+    OverlaySlot m_overlay;
     std::atomic<bool> m_rotate180{ false };
     std::atomic<int> m_framingMode{ static_cast<int>(FramingMode::Off) };
     std::atomic<bool> m_frameOncePending{ false };
@@ -768,7 +770,8 @@ std::wstring Engine::Stream(SOCKET s)
     std::vector<uint8_t> blank;
 
     // Without the effects there is no way to cut people out, so a background hides the whole picture.
-    auto writeFallback = [&](const DecodedFrame& frame, bool hidden) {
+    // Overlays are still drawn: one of them may be there to cover the camera.
+    auto writeFallback = [&](const DecodedFrame& frame, bool hidden, const OverlayImage* overlay) {
         if (hidden)
         {
             const size_t pixels = size_t(frame.width) * frame.height;
@@ -780,11 +783,11 @@ std::wstring Engine::Stream(SOCKET s)
             black.pitch = static_cast<LONG>(frame.width);
             black.width = frame.width;
             black.height = frame.height;
-            m_writer.Write(black);
+            m_writer.Write(black, overlay);
             return;
         }
-        if (frame.texture) decoder.ReadBack(frame, [&](const DecodedFrame& cpu) { m_writer.Write(cpu); });
-        else m_writer.Write(frame);
+        if (frame.texture) decoder.ReadBack(frame, [&](const DecodedFrame& cpu) { m_writer.Write(cpu, overlay); });
+        else m_writer.Write(frame, overlay);
     };
 
     auto onFrame = [&](const DecodedFrame& frame) {
@@ -821,6 +824,7 @@ std::wstring Engine::Stream(SOCKET s)
         }
 
         std::shared_ptr<const BackgroundImage> background;
+        const std::shared_ptr<const OverlayImage> overlay = m_overlay.Get();
         {
             std::lock_guard lock(m_colorLock);
             if (outline) m_outlineExpectedSince = 0;
@@ -831,7 +835,7 @@ std::wstring Engine::Stream(SOCKET s)
 
         if (!m_effects.IsReady())
         {
-            writeFallback(frame, background != nullptr);
+            writeFallback(frame, background != nullptr, overlay.get());
             return;
         }
 
@@ -869,6 +873,7 @@ std::wstring Engine::Stream(SOCKET s)
         params.effects.mirror = m_mirror;
         params.effects.badge = m_badge;
         params.effects.background = background;
+        params.effects.overlay = overlay;
         params.outline = outline.get();
         params.effects.rotate180 = m_rotate180;
         params.effects.redness = m_redness;
@@ -886,7 +891,7 @@ std::wstring Engine::Stream(SOCKET s)
         HRESULT result = m_effects.Process(frame, params, [&](const uint8_t* y, UINT yPitch, const uint8_t* uv, UINT uvPitch) {
             m_writer.WriteOutput(y, yPitch, uv, uvPitch);
         });
-        if (FAILED(result)) writeFallback(frame, background != nullptr);
+        if (FAILED(result)) writeFallback(frame, background != nullptr, overlay.get());
     };
 
     for (;;)
@@ -1085,6 +1090,10 @@ VELVET_API BOOL __stdcall VELVET_CheckFilterFile(const wchar_t* path, wchar_t* e
     return lut != nullptr;
 }
 VELVET_API void __stdcall VELVET_SetBadge(BOOL show) { TheEngine().SetBadge(show != FALSE); }
+VELVET_API BOOL __stdcall VELVET_SetOverlay(const uint8_t* bgra, int32_t width, int32_t height, int32_t stride)
+{
+    return TheEngine().SetOverlay(bgra, width, height, stride) ? TRUE : FALSE;
+}
 
 VELVET_API void __stdcall VELVET_SetColor(float strength, float contrast, float saturation, float vignette)
 {

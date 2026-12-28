@@ -48,6 +48,7 @@ public partial class MainWindow : FluentWindow
         AddStatusTile("camera", SymbolRegular.Video24, "Virtual camera");
         AddStatusTile("faces", SymbolRegular.Person24, "Faces");
 
+        OverlaysPanel.Attach(controller, OverlaysCanvas);
         LoadLookControls();
         ShowLooks(null);
         MirrorToggle.IsChecked = Settings.Mirror;
@@ -270,6 +271,8 @@ public partial class MainWindow : FluentWindow
             FramingState.Follow => SymbolRegular.PersonSquare24,
             _ => s.Faces > 1 ? SymbolRegular.People24 : SymbolRegular.Person24,
         };
+
+        OverlaysPanel.Tick(streaming);
 
         // Preview overlay
         LiveBadge.Visibility = streaming ? Visibility.Visible : Visibility.Collapsed;
@@ -584,6 +587,16 @@ public partial class MainWindow : FluentWindow
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
         string[] pictures = files.Where(BackgroundItem.IsPicture).ToArray(), others = files.Except(pictures).ToArray();
         if (pictures.Length > 0) ImportBackgrounds(pictures);
+        if (others.Length > 0) ImportFilters(others);
+    }
+
+    /// <summary>On the preview, pictures become overlays; anything else is treated as on the rest of the window.</summary>
+    private void OnOverlayDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        e.Handled = true;
+        string[] pictures = files.Where(OverlayPictures.IsPicture).ToArray(), others = files.Except(pictures).ToArray();
+        if (pictures.Length > 0) OverlaysPanel.AddPictures(pictures, OverlaysCanvas.PictureSpot(e.GetPosition(OverlaysCanvas)));
         if (others.Length > 0) ImportFilters(others);
     }
 

@@ -36,6 +36,7 @@ add_library(VelvetEngine SHARED
     engine/GpuDevice.h
     engine/H264Decoder.cpp
     engine/H264Decoder.h
+    engine/Overlay.h
     engine/FrameWriter.cpp
     engine/FrameWriter.h
     engine/UsbMux.cpp
@@ -62,6 +63,9 @@ target_link_libraries(UsbTest PRIVATE ws2_32)
 
 add_executable(BackgroundTest tools/BackgroundTest.cpp engine/Background.cpp engine/VideoEffects.cpp engine/Badge.cpp engine/GpuDevice.cpp)
 target_link_libraries(BackgroundTest PRIVATE VelvetEngine windowscodecs gdiplus mfplat mfuuid d3d11 dxgi d3dcompiler ole32)
+
+add_executable(OverlayTest tools/OverlayTest.cpp engine/Background.cpp engine/ColorLut.cpp engine/FrameWriter.cpp engine/VideoEffects.cpp engine/Badge.cpp engine/GpuDevice.cpp)
+target_link_libraries(OverlayTest PRIVATE VelvetEngine windowscodecs gdiplus mfplat mfuuid d3d11 dxgi d3dcompiler ole32 advapi32)
 
 add_executable(ColorTest tools/ColorTest.cpp engine/ColorLut.cpp engine/VideoEffects.cpp engine/Badge.cpp engine/GpuDevice.cpp)
 target_link_libraries(ColorTest PRIVATE gdiplus mfplat mfuuid d3d11 dxgi d3dcompiler ole32)

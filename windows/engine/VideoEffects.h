@@ -11,7 +11,8 @@ class GpuDevice;
 
 // GPU pass that turns a decoded NV12 frame into the virtual camera's NV12 output (format chosen by the
 // user): framing crop + scaling, letterboxing, mirror/rotate and face retouching (skin smoothing on
-// luma, redness reduction on chroma), another background behind the people and colour grading with a 3D table, all in two pixel-shader passes.
+// luma, redness reduction on chroma), another background behind the people and colour grading with a 3D table,
+// and the app's overlay on top, all in two pixel-shader passes.
 class VideoEffects
 {
 public:
@@ -32,6 +33,8 @@ private:
     HRESULT EnsureBackground(const std::shared_ptr<const BackgroundImage>& image);
     HRESULT UploadOutline(const Outline& outline);
     HRESULT UploadShape(const Outline& outline);
+    // If it fails, it tries again with the next frame.
+    HRESULT EnsureOverlay(const OverlayImage* image);
     HRESULT EnsureLut(const std::shared_ptr<const ColorLut>& lut);
 
     GpuDevice* m_gpu = nullptr;
@@ -63,6 +66,12 @@ private:
     std::vector<float> m_shape; // the outline as soft hills, so that light can fall on them; follows it smoothly
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_shapeTexture;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_shapeView;
+
+    uint64_t m_overlayId = 0; // the overlay m_overlayTexture holds; 0 = none
+    UINT m_overlayW = 0, m_overlayH = 0;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_overlayTexture;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_overlayUpload; // staging, same size
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_overlayView;
 
     UINT m_badgeFor = 0; // output height m_badgeView was drawn for
     UINT m_badgeW = 0, m_badgeH = 0;

@@ -213,6 +213,13 @@ internal static class Engine
     [DllImport(Dll, EntryPoint = "VELVET_SetBadge")]
     public static extern void SetBadge([MarshalAs(UnmanagedType.Bool)] bool show);
 
+    [DllImport(Dll, EntryPoint = "VELVET_SetOverlay")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetOverlay(byte[]? bgra, int width, int height, int stride);
+
+    /// <summary>Lays a see-through picture (premultiplied BGRA) over the finished one; null = nothing. The engine copies it. Any thread.</summary>
+    public static bool SetOverlay(byte[]? bgra, int width, int height) => SetOverlay(bgra, width, height, width * 4);
+
     [DllImport(Dll, EntryPoint = "VELVET_SetColor")]
     public static extern void SetColor(float strength, float contrast, float saturation, float vignette);
 

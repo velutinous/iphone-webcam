@@ -1,6 +1,7 @@
 #pragma once
 
 #include "H264Decoder.h"
+#include "Overlay.h"
 #include "../common/SharedFrame.h"
 
 #include <atomic>
@@ -24,7 +25,8 @@ public:
     // Output frame size (even, at most vcam::FrameWidth x FrameHeight). Call from the writing thread.
     void SetOutputSize(uint32_t width, uint32_t height) { m_width = width; m_height = height; }
 
-    void Write(const DecodedFrame& frame);
+    // overlay: laid over the finished picture, or null.
+    void Write(const DecodedFrame& frame, const OverlayImage* overlay = nullptr);
     // Writes a frame that is already in the final output layout (from the GPU effects pipeline).
     void WriteOutput(const uint8_t* y, UINT yPitch, const uint8_t* uv, UINT uvPitch);
     void ClearPreview();
@@ -38,6 +40,7 @@ private:
     void EndFrame(LONG slot, bool shared, const uint8_t* y, const uint8_t* uv);
     void Scale(const DecodedFrame& frame, uint8_t* dstY, uint8_t* dstUV);
     void ApplyTransform(uint8_t* y, uint8_t* uv);
+    void DrawOverlay(const OverlayImage& overlay, uint8_t* y, uint8_t* uv);
     void UpdatePreview(const uint8_t* y, const uint8_t* uv);
 
     std::mutex m_openLock;

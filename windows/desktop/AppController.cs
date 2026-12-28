@@ -29,7 +29,10 @@ internal sealed class AppController
 {
     private readonly DispatcherTimer _pollTimer;
     private readonly DispatcherTimer _saveTimer;
+    // Hands over the finished picture on its own thread.
+    private readonly OverlayRenderer _overlays = new((bgra, width, height) => Engine.SetOverlay(bgra, width, height));
     private bool _userDisconnected;
+    private bool _stopped;
 
     public AppController(Settings settings, string? cameraError, bool devMode)
     {
@@ -72,6 +75,11 @@ internal sealed class AppController
 
     public void Start()
     {
+        // Drawing takes a moment. If "Be right back" is still on from last time, the camera must not show until then.
+        if (Settings.Overlays.FindLast(i => i.Kind == OverlayKind.Cover && i.Visible) is { } cover)
+        {
+            Engine.SetOverlay(OverlayRenderer.PlainPixel(cover), 1, 1);
+        }
         ApplyAll();
         if (Settings.ConnectOnStartup && Settings.AutoReconnect && !string.IsNullOrEmpty(Settings.LastAddress))
         {
@@ -82,9 +90,15 @@ internal sealed class AppController
         _pollTimer.Start();
     }
 
+    /// <summary>Call before the engine shuts down, because the overlays are drawn on another thread. Can be called twice.</summary>
     public void Stop()
     {
         _pollTimer.Stop();
+        if (!_stopped)
+        {
+            _stopped = true;
+            _overlays.Dispose();
+        }
         if (_saveTimer.IsEnabled)
         {
             _saveTimer.Stop();
@@ -180,6 +194,7 @@ internal sealed class AppController
         Engine.SetBadge(Settings.ShowBadge);
         ApplyColor();
         ApplyEffects();
+        ApplyOverlays();
     }
 
     public VideoFormat Format => VideoFormat.FromId(Settings.OutputFormat);
@@ -192,7 +207,7 @@ internal sealed class AppController
         if (format.Id == Settings.OutputFormat) return;
         Settings.OutputFormat = format.Id;
         ApplyFormat();
-        ScheduleSave();
+        ApplyOverlays(); // drawn in the camera's size
         FormatChanged?.Invoke();
     }
 
@@ -312,6 +327,14 @@ internal sealed class AppController
         Engine.SetAutoFraming(Settings.AutoFraming, Settings.Framing / 100f);
         bool retouch = Settings.IsRetouchOn;
         Engine.SetRetouch(retouch ? Settings.RednessReduction / 100f : 0, retouch ? Settings.SkinSmoothing / 100f : 0);
+        ScheduleSave();
+    }
+
+    /// <summary>Draws the overlays again and schedules a save.</summary>
+    public void ApplyOverlays()
+    {
+        if (_stopped) return;
+        _overlays.Update(Settings.Overlays, Format.Width, Format.Height);
         ScheduleSave();
     }
 

@@ -156,6 +156,12 @@ VELVET_API void __stdcall VELVET_SetLight(int32_t direction, float strength, flo
 // TRUE when a background or the light is on, but the iPhone app is too old to say where the people are.
 VELVET_API BOOL __stdcall VELVET_IsOutlineMissing();
 
+// Lays a see-through picture over the finished one, under the badge. It is stretched to the whole output
+// and never mirrored, turned, zoomed or coloured with the camera's picture. Premultiplied BGRA, top row
+// first, at most 3840x2160; copied before returning. NULL or 0x0 = no overlay. Returns FALSE and keeps
+// the current overlay if the arguments make no sense or there isn't enough memory.
+VELVET_API BOOL __stdcall VELVET_SetOverlay(const uint8_t* bgra, int32_t width, int32_t height, int32_t stride);
+
 // Copies up to capacity discovered phones; returns the total number found.
 VELVET_API int32_t __stdcall VELVET_GetDevices(VELVET_DEVICE* devices, int32_t capacity);
 // Clears the device list and restarts discovery.
