@@ -126,11 +126,26 @@ The best thing you can do is free: put a lamp or window **in front of you**, not
 
 - **Picture quality.** With a cable, choose *High* or *Maximum*. Try the lenses, and lock the brightness if the picture keeps changing when you move.
 - **Focus.** Click the picture to focus on that spot; Velvet keeps the focus there. Under **Focus** you can go back to *Automatic*, or choose *Manual* and use the near/far slider. This needs the same version of Velvet on the iPhone.
-- **Blur background** hides the room behind you.
+- **Background.** Blur the room, or pick a scene or your own picture instead. Click **+** to add one.
+- **Studio light** brightens you from the side you choose. Start with a low strength. Backgrounds and light need the same version of Velvet on the iPhone.
 - **Colour.** Pick a filter and lower its strength until it looks natural. 50 to 70 % is often enough. *Contrast*, *Saturation* and *Vignette* work with or without a filter.
 - **Framing.** *Follow my face* keeps you in the middle; *Frame me* zooms in once.
 - **Retouch** evens out red skin and softens it. A little goes a long way.
 - **Looks.** Happy with it? Click the save button under **Looks** and name it, for example *Evening*. One click brings it all back.
+
+### Put things on your picture
+
+Under **Overlays**, click **Add** and pick a picture, text, a name tag, a clock, a countdown or a frame. You can also drop pictures and GIFs onto the preview.
+
+| To | Do this |
+|---|---|
+| Move it | Drag it on the preview. It snaps to the middle and the edges; hold **Ctrl** to place it freely. |
+| Resize it | Pull a corner. |
+| Hide it for now | Click the eye in the list. |
+| Put it in front or behind | Use the arrows below the list. |
+| Delete it | Select it and press **Delete**. |
+
+**Going away for a moment?** Click **Be right back**. Your whole picture is covered until you click **I'm back**. Your microphone stays on, so mute it in your app.
 
 ### The Velvet badge
 
@@ -148,7 +163,7 @@ A LUT is a small file that changes colours in a precise way. Film makers use the
 
 **Add one**
 
-1. Under **Colour**, click **+** and choose your `.cube` file, or drop it anywhere on the window.
+1. Under **Colour**, click **+** and choose your `.cube` file, or drop it on the window.
 2. It's now in the **Filter** list with the built-in ones. Velvet keeps its own copy, so you can move or delete the original.
 3. Set **Filter strength** to taste.
 
@@ -170,7 +185,7 @@ A LUT is a small file that changes colours in a precise way. Film makers use the
 | Discord keeps loading or stays black | Choose **4K → 1080p** or **1080p**, then switch the camera off and on in Discord. |
 | My app doesn't list Velvet | Start Velvet first, then restart the app. |
 | The picture stutters | Use the cable. On Wi-Fi, choose *Standard* quality and 1080p. |
-| The iPhone gets hot | Tap the moon, take off the case, use 30 fps, and turn off blur. |
+| The iPhone gets hot | Tap the moon, take off the case, use 30 fps, and turn off the background and studio light. |
 | Colours look wrong | Click **Reset** under **Colour**, and turn **Automatic colour** on. |
 | Velvet won't open on the iPhone | The 7 days are over. [Install it again](#2-install-velvet-on-your-iphone). |
 

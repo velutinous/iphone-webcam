@@ -1,3 +1,14 @@
+## What's new in 2.3.0
+
+- **Overlays:** put photos, logos, GIFs, text, a name tag, a clock, a countdown or a frame on your picture. Drag them on the preview to place them.
+- **Be right back:** cover your picture with one click, and come back with another. Your microphone stays on.
+- **Backgrounds:** replace your room with a built-in scene or your own picture, or keep the blur.
+- **Studio light:** brighten yourself from the side you choose, without lighting up the room.
+
+All of it works in every video app, runs on your iPhone and PC only, and is free.
+
+**Updating?** Install the new version on **both** the PC and the iPhone. Backgrounds and studio light need them to match.
+
 ## Downloads
 
 | File | For |

@@ -12,7 +12,7 @@ The iPhone streams H.264 video to a desktop app that feeds a virtual camera call
 
 ## Why Velvet exists
 
-You already own one of the best cameras there is. Using it as a webcam shouldn't need a monthly subscription, and neither should 4K, filters or a blurred background.
+You already own one of the best cameras there is. Using it as a webcam shouldn't need a monthly subscription, and neither should 4K, filters, a new background or a "Be right back" screen.
 
 So Velvet has no subscription, no paid version, no account and no ads. A small Velvet badge in the corner of your picture helps other people find it; you can turn it off with one click, for free. The code is open, so anyone can check it, improve it or keep it going.
 
@@ -20,13 +20,15 @@ So Velvet has no subscription, no paid version, no account and no ads. A small V
 
 Curious how it works? Read [the full explanation](docs/HOW-IT-WORKS.md).
 
-Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), which most of the code comes from. Velvet adds picture quality controls, a 4K → 1080p mode, a USB cable connection, saved looks, background blur, colour filters and colour grading files.
+Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), which most of the code comes from. Velvet adds picture quality controls, a 4K → 1080p mode, a USB cable connection, saved looks, background blur and pictures, studio light, overlays, colour filters and colour grading files.
 
 - **Picture quality** controls for the iPhone camera: data rate, lens, brightness, colour warmth, and exposure/focus locks
 - Choose the resolution: **4K 30 fps, 1080p 60/30 fps or 720p 60/30 fps** — or **4K → 1080p**, which films in 4K for apps that only take 1080p
 - **Auto-framing** follows your face (like Center Stage), or **Frame me** zooms in once on demand and keeps that framing
 - **Retouch**: reduce facial redness and smooth skin — applied only to skin on your face
-- **Background blur** in every app, done by the iPhone
+- **Overlays** on top of your picture: photos and logos, GIFs, text, a name tag, a clock, a countdown, a frame, and a one-click **Be right back** screen
+- **Backgrounds**: blur the room, or replace it with a built-in scene or your own picture, in every app
+- **Studio light** that shines on you, not on the room
 - **Colour filters** and your own **colour grading files** (`.cube` LUTs), at every size including 4K, plus contrast, saturation and vignette
 - **Looks**: save your picture settings under a name and switch in one click
 - GPU-accelerated decoding and effects, low latency, automatic discovery and reconnection
@@ -237,11 +239,21 @@ A cable is steadier than Wi-Fi, especially at 4K with *High* or *Maximum* qualit
 
 ### Looks
 
-Set up the picture the way you like it, click the save button under **Looks** and give it a name, e.g. *Evening*. Picking a look later switches quality, lens, brightness, colour, background blur, framing and retouch in one go. Saving under the same name replaces the look.
+Set up the picture the way you like it, click the save button under **Looks** and give it a name, e.g. *Evening*. Picking a look later switches quality, lens, brightness, colour, background, light, framing and retouch in one go. Saving under the same name replaces the look.
 
-### Background blur
+### Backgrounds and studio light
 
-**Blur background** hides the room behind you in every video app. The iPhone separates you from the background before it sends the picture, so it doesn't use the PC's processor. It is hardest work for the phone at 4K and 60 fps; if the frame rate drops, choose a smaller format.
+Under **Background**, blur the room behind you, or pick a scene or your own picture instead (click **+**, or drop a picture on the left panel). The iPhone finds the people in the picture, so it works in every video app and nothing goes online. If Velvet can't tell for a moment where you are, it hides more rather than showing your room.
+
+**Studio light** brightens you from the side you choose, with a strength and warmth to taste, and leaves the room as it is.
+
+Both are hardest work for the phone at 4K and 60 fps; if the frame rate drops, choose a smaller format. They need the same version of Velvet on the iPhone.
+
+### Overlays
+
+Click **Add** under **Overlays** and pick a picture, text, a name tag, a clock, a countdown or a frame. Drag it on the preview to move it, pull a corner to resize it. You can also drop pictures and GIFs onto the preview. Everyone you call sees them, in every app, and they're never mirrored or zoomed with the camera.
+
+**Be right back** covers your whole picture with one click until you click **I'm back**. If you restart Velvet meanwhile, the cover stays on. It doesn't mute your microphone.
 
 ### Colour filters and grading files
 
@@ -337,15 +349,15 @@ git tag v1.2.3 && git push origin v1.2.3
 |------|------|
 | [ios/](ios/) | iPhone app (SwiftUI, AVFoundation, VideoToolbox, Network.framework) |
 | [windows/desktop/](windows/desktop/) | Desktop app (C# WPF, .NET 10, Fluent design with [WPF UI](https://github.com/lepoco/wpfui)): preview, device and effect controls, status, Settings window, tray |
-| [windows/engine/](windows/engine/) | `VelvetEngine.dll` (C++): discovery, connection, GPU H.264 decoding, GPU effects (auto-framing, retouch), virtual camera registration, preview — C API in [VelvetEngine.h](windows/engine/VelvetEngine.h) |
+| [windows/engine/](windows/engine/) | `VelvetEngine.dll` (C++): discovery, connection, GPU H.264 decoding, GPU effects (auto-framing, retouch, backgrounds, light, overlays), virtual camera registration, preview — C API in [VelvetEngine.h](windows/engine/VelvetEngine.h) |
 | [windows/source/](windows/source/) | Virtual camera media source DLL, loaded by the Windows Camera Frame Server |
 | [windows/common/SharedFrame.h](windows/common/SharedFrame.h) | Shared-memory contract between the engine and the source DLL |
 | [windows/cli/](windows/cli/) | `VelvetCli.exe`, a console front end for the engine |
 | [windows/installer/](windows/installer/) | Inno Setup script and packaging script |
-| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone), `ColorTest` (checks filters and `.cube` files) and `UsbTest` (checks the cable connection) |
+| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone), `ColorTest` (checks filters and `.cube` files), `BackgroundTest` (checks backgrounds and studio light), `OverlayTest` (checks overlays) and `UsbTest` (checks the cable connection) |
 
 **Protocol.** The iPhone listens on TCP port 5005 and advertises `_velvetcam._tcp` via Bonjour. Each message is `uint32 big-endian length | uint8 type | payload`:
-type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s). Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings, and `B` + `0x80 + strength` (0-100, 0 = off) for the background blur, `D` + `0x80 + focus` (0 = automatic, 1-101 = near to far) for the focus, and `T` + `0x80 + x` + `0x80 + y` (0-100 %) to focus once on a point. Over a cable the same connection goes through the usbmux service of iTunes on `127.0.0.1:27015` ([UsbMux.cpp](windows/engine/UsbMux.cpp)). When the network can't keep up, the phone drops frames until the next keyframe.
+type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s), type `3` = outline of the people in the next type `1` message (`uint8 flags`, 1 = this frame's background is blurred; `uint16 BE width`, `uint16 BE height`, then runs of `uint8 length - 1`, `uint8 value`; 0×0 = not available). Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings, and `B` + `0x80 + strength` (0-100, 0 = off) for the background blur, `M` + `0x80 + 0/1` to switch the outlines (type `3`) off or on, `D` + `0x80 + focus` (0 = automatic, 1-101 = near to far) for the focus, and `T` + `0x80 + x` + `0x80 + y` (0-100 %) to focus once on a point. Over a cable the same connection goes through the usbmux service of iTunes on `127.0.0.1:27015` ([UsbMux.cpp](windows/engine/UsbMux.cpp)). When the network can't keep up, the phone drops frames until the next keyframe.
 
 **Virtual camera format.** The app that registered the camera writes the chosen format to `%ProgramData%\Velvet\camera-format.txt`; the camera source (running in the Windows Camera Frame Server as LOCAL SERVICE) offers exactly that format. Because the Frame Server keeps a camera source alive while the camera is registered, the engine re-registers the camera after a format change as soon as no app is using it. Installers stop the Frame Server service so an updated camera DLL is loaded (Windows restarts it on demand).
 
