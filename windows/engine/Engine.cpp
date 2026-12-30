@@ -21,6 +21,7 @@
 #include "FrameWriter.h"
 #include "GpuDevice.h"
 #include "H264Decoder.h"
+#include "MicOutput.h"
 #include "UsbMux.h"
 #include "VideoEffects.h"
 
@@ -37,6 +38,7 @@ namespace
     constexpr uint8_t MessageVideo = 1;
     constexpr uint8_t MessageFaces = 2;
     constexpr uint8_t MessageOutline = 3; // belongs to the next video message
+    constexpr uint8_t MessageAudio = 4;   // empty: the microphone isn't allowed on the iPhone
     constexpr uint8_t RequestKeyFrame = 'K';
     constexpr uint32_t MaxMessageSize = 16 * 1024 * 1024;
     constexpr auto ReconnectDelay = std::chrono::seconds(2);
@@ -45,6 +47,7 @@ namespace
     constexpr uint8_t MaxFacesPerMessage = 8;
     constexpr ULONGLONG LeaveBackgroundMs = 500;
     constexpr ULONGLONG OutlineExpectedMs = 3000;
+    constexpr ULONGLONG AudioMaxAgeMs = 1000;
 
     template <size_t N>
     void CopyString(wchar_t (&dst)[N], const std::wstring& src)
@@ -181,6 +184,8 @@ public:
     bool IsOutlineMissing();
     void SetFocus(int32_t distance);
     bool FocusAt(float x, float y);
+    void SetMicrophone(bool enabled, bool muted);
+    void GetMicrophone(VELVET_MIC* mic);
 
     int32_t GetDevices(VELVET_DEVICE* devices, int32_t capacity);
     void RefreshDevices() { m_browser.Refresh(); }
@@ -206,6 +211,7 @@ private:
     static bool SendBlurCommand(SOCKET s, int32_t strength);
     static bool SendOutlineCommand(SOCKET s, bool wanted);
     static bool SendFocusCommand(SOCKET s, int32_t distance);
+    static bool SendMicCommand(SOCKET s, bool wanted);
     HRESULT CreateCameraLocked();
     void CameraMaintenanceLoop();
 
@@ -252,6 +258,13 @@ private:
     VELVET_PICTURE m_picture{ 0, 50, 0, -1, 0, 0 };
     int32_t m_blur = 0;
     int32_t m_focus = -1;
+
+    std::mutex m_micLock; // starting and stopping m_mic; taken before m_lock, never by the sound thread
+    MicOutput m_mic;
+    bool m_micWanted = false; // the setting is on and the cable is there; under m_lock
+    std::atomic<bool> m_micEnabled{ false };
+    std::atomic<bool> m_micDenied{ false };
+    std::atomic<ULONGLONG> m_lastAudioTick{ 0 };
 
     VELVET_STATE m_state = VELVET_STATE_IDLE;
     std::wstring m_message = L"Not connected";
@@ -499,6 +512,46 @@ bool Engine::FocusAt(float x, float y)
            send(m_socket, reinterpret_cast<const char*>(command), sizeof(command), 0) == sizeof(command);
 }
 
+bool Engine::SendMicCommand(SOCKET s, bool wanted)
+{
+    // 'A' | 1 = send the sound of the microphone. The high bit is explained in SendPictureCommand.
+    const uint8_t command[2] = { 'A', static_cast<uint8_t>(0x80 | (wanted ? 1 : 0)) };
+    return send(s, reinterpret_cast<const char*>(command), sizeof(command), 0) == sizeof(command);
+}
+
+void Engine::SetMicrophone(bool enabled, bool muted)
+{
+    std::lock_guard mic(m_micLock);
+    m_mic.Buffer().SetMuted(muted);
+    if (enabled == m_micEnabled) return;
+    m_micEnabled = enabled;
+    // The iPhone only records while there is somewhere for the sound to go.
+    auto want = [this](bool wanted) {
+        std::lock_guard lock(m_lock);
+        if (wanted == m_micWanted) return;
+        m_micWanted = wanted;
+        m_micDenied = false;
+        m_lastAudioTick = 0;
+        if (m_socket != INVALID_SOCKET) SendMicCommand(m_socket, wanted);
+    };
+    if (enabled) m_mic.Start(want);
+    else
+    {
+        m_mic.Stop();
+        want(false);
+    }
+}
+
+void Engine::GetMicrophone(VELVET_MIC* mic)
+{
+    const ULONGLONG last = m_lastAudioTick;
+    mic->state = !m_micEnabled ? VELVET_MIC_OFF
+        : !m_mic.HasCable() ? VELVET_MIC_NO_CABLE
+        : m_micDenied ? VELVET_MIC_NOT_ALLOWED
+        : last != 0 && GetTickCount64() - last < AudioMaxAgeMs ? VELVET_MIC_ON : VELVET_MIC_WAITING;
+    mic->level = m_mic.Buffer().Level();
+}
+
 bool Engine::SendPictureCommand(SOCKET s, const VELVET_PICTURE& picture)
 {
     // 'Q' | quality | brightness | lock brightness | warmth (0 = auto, else value + 1) | lock focus | lens.
@@ -523,6 +576,7 @@ void Engine::SetPicture(const VELVET_PICTURE& picture)
 
 void Engine::Shutdown()
 {
+    SetMicrophone(false, false);
     {
         std::lock_guard lock(m_lock);
         if (!m_initialized) return;
@@ -762,6 +816,9 @@ std::wstring Engine::Stream(SOCKET s)
         std::lock_guard color(m_colorLock);
         SendOutlineCommand(s, NeedsOutline());
         m_outlineExpectedSince = NeedsOutline() ? GetTickCount64() : 0;
+        m_micDenied = false;
+        m_lastAudioTick = 0;
+        SendMicCommand(s, m_micWanted);
     }
 
     // Outlines wait here for their frame, because the decoder can hold frames back.
@@ -924,6 +981,15 @@ std::wstring Engine::Stream(SOCKET s)
             // A damaged one stays empty: then the background covers this frame.
             nextOutline = std::make_unique<Outline>();
             ReadOutline(message.data(), message.size(), *nextOutline);
+        }
+        else if (header[4] == MessageAudio)
+        {
+            m_micDenied = message.empty();
+            if (!message.empty())
+            {
+                m_lastAudioTick = GetTickCount64();
+                if (m_mic.HasCable()) m_mic.Buffer().Push(message.data(), message.size());
+            }
         }
         else if (header[4] == MessageFaces && !message.empty())
         {
@@ -1088,6 +1154,11 @@ VELVET_API BOOL __stdcall VELVET_CheckFilterFile(const wchar_t* path, wchar_t* e
     auto lut = path ? colorlut::Load(path, message) : nullptr;
     if (error && errorCapacity > 0) wcsncpy_s(error, errorCapacity, message.c_str(), _TRUNCATE);
     return lut != nullptr;
+}
+VELVET_API void __stdcall VELVET_SetMicrophone(BOOL enabled, BOOL muted) { TheEngine().SetMicrophone(enabled != FALSE, muted != FALSE); }
+VELVET_API void __stdcall VELVET_GetMicrophone(VELVET_MIC* mic)
+{
+    if (mic) TheEngine().GetMicrophone(mic);
 }
 VELVET_API void __stdcall VELVET_SetBadge(BOOL show) { TheEngine().SetBadge(show != FALSE); }
 VELVET_API BOOL __stdcall VELVET_SetOverlay(const uint8_t* bgra, int32_t width, int32_t height, int32_t stride)

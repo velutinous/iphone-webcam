@@ -25,6 +25,12 @@ namespace
         printf("\n");
     }
 
+    void Check(const char* name, bool ok)
+    {
+        if (!ok) ++g_failures;
+        printf("%s %s\n", ok ? "PASS" : "FAIL", name);
+    }
+
     Bytes Read(SOCKET s, size_t count)
     {
         Bytes data;
@@ -70,6 +76,33 @@ int main()
     Expect("blur off on connect", Read(phone, 2), { 'B', 0x80 });
     Expect("automatic focus on connect", Read(phone, 2), { 'D', 0x80 });
     Expect("no outline on connect", Read(phone, 2), { 'M', 0x80 });
+    Expect("microphone off on connect", Read(phone, 2), { 'A', 0x80 });
+
+    // The iPhone must not record unless there is a VB-CABLE to play into, so this depends on the PC.
+    VELVET_MIC mic{};
+    VELVET_GetMicrophone(&mic);
+    Check("microphone is off", mic.state == VELVET_MIC_OFF);
+    VELVET_SetMicrophone(TRUE, FALSE);
+    Sleep(1500);
+    VELVET_GetMicrophone(&mic);
+    if (mic.state == VELVET_MIC_NO_CABLE) printf("SKIP asking for the microphone: VB-CABLE isn't installed\n");
+    else
+    {
+        Expect("asks for the microphone", Read(phone, 2), { 'A', 0x81 });
+        const uint8_t denied[5] = { 0, 0, 0, 1, 4 };
+        send(phone, reinterpret_cast<const char*>(denied), sizeof(denied), 0);
+        Sleep(200);
+        VELVET_GetMicrophone(&mic);
+        Check("not allowed on the iPhone", mic.state == VELVET_MIC_NOT_ALLOWED);
+        const uint8_t loud[7] = { 0, 0, 0, 3, 4, 0xFF, 0x7F };
+        send(phone, reinterpret_cast<const char*>(loud), sizeof(loud), 0);
+        Sleep(200);
+        VELVET_GetMicrophone(&mic);
+        Check("sound arrives", mic.state == VELVET_MIC_ON && mic.level > 0.99f);
+    }
+    const bool asked = mic.state != VELVET_MIC_NO_CABLE;
+    VELVET_SetMicrophone(FALSE, FALSE); // without a cable nothing was sent, or the next check fails
+    if (asked) Expect("microphone off again", Read(phone, 2), { 'A', 0x80 });
 
     VELVET_PICTURE picture{ 2, 75, 1, 100, 1, 2 };
     VELVET_SetPicture(&picture);
@@ -139,6 +172,7 @@ int main()
     Expect("blur on reconnect", Read(phone, 2), { 'B', 0xE4 });
     Expect("focus on reconnect", Read(phone, 2), { 'D', 0xE5 });
     Expect("outline on reconnect", Read(phone, 2), { 'M', 0x81 });
+    Expect("microphone on reconnect", Read(phone, 2), { 'A', 0x80 });
     VELVET_SetLight(1, 0.6f, 0); // must not ask again, and must keep the outline when the background goes
     VELVET_SetBackground(0);
     VELVET_SetPicture(&picture);

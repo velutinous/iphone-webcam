@@ -36,6 +36,9 @@ add_library(VelvetEngine SHARED
     engine/GpuDevice.h
     engine/H264Decoder.cpp
     engine/H264Decoder.h
+    engine/AudioBuffer.h
+    engine/MicOutput.cpp
+    engine/MicOutput.h
     engine/Overlay.h
     engine/FrameWriter.cpp
     engine/FrameWriter.h
@@ -45,7 +48,7 @@ add_library(VelvetEngine SHARED
     engine/VideoEffects.h
     common/SharedFrame.h)
 target_compile_definitions(VelvetEngine PRIVATE VELVET_EXPORTS)
-target_link_libraries(VelvetEngine PRIVATE mfplat mfuuid mfsensorgroup wmcodecdspuuid windowscodecs d3d11 dxgi d3dcompiler gdiplus ws2_32 dnsapi ole32 advapi32)
+target_link_libraries(VelvetEngine PRIVATE mfplat mfuuid mfsensorgroup wmcodecdspuuid windowscodecs d3d11 dxgi d3dcompiler gdiplus ws2_32 dnsapi ole32 advapi32 avrt propsys)
 
 # Command-line front end (the WPF desktop app in desktop/ is the main UI).
 add_executable(VelvetCli cli/main.cpp)
@@ -57,6 +60,8 @@ target_link_libraries(FakePhone PRIVATE mfplat mfuuid wmcodecdspuuid strmiids ws
 
 add_executable(PictureTest tools/PictureTest.cpp)
 target_link_libraries(PictureTest PRIVATE VelvetEngine ws2_32)
+
+add_executable(AudioBufferTest tools/AudioBufferTest.cpp)
 
 add_executable(UsbTest tools/UsbTest.cpp engine/UsbMux.cpp)
 target_link_libraries(UsbTest PRIVATE ws2_32)
