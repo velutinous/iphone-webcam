@@ -202,4 +202,4 @@ A LUT is a small file that changes colours in a precise way. Film makers use the
 
 ## Privacy
 
-The picture goes straight from your iPhone to your PC, over your own Wi-Fi or cable. Velvet has no account, no ads and no servers. The only thing it adds to your picture is the [Velvet badge](#the-velvet-badge), if you leave it on.
+The picture, and the sound if you turn on the microphone, go straight from your iPhone to your PC, over your own Wi-Fi or cable. Velvet has no account, no ads and no servers. The only thing it adds to your picture is the [Velvet badge](#the-velvet-badge), if you leave it on.
