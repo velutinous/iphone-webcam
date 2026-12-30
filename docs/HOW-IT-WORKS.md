@@ -74,7 +74,7 @@ Velvet is based on [iphone-webcam by liamniou](https://github.com/liamniou/iphon
 - **The Windows installer isn't signed**, so Windows shows a warning. A certificate costs money.
 - **Windows 11 only.** Windows 10 has no virtual camera feature like this.
 - **The cable needs iTunes** running on the PC.
-- **No sound.** Velvet only sends the picture.
+- **The microphone needs VB-CABLE.** Windows doesn't let an ordinary app add a microphone, so Velvet plays the sound into that separate program.
 - **8-bit colour**, so no HDR or Log video. LUTs made for Log footage look too strong.
 - **The iPhone must stay open** on Velvet, and gets warm in long 4K sessions.
 - **One phone at a time.**
@@ -83,7 +83,6 @@ Velvet is based on [iphone-webcam by liamniou](https://github.com/liamniou/iphon
 ## Ideas being considered
 
 - Make the iPhone install and the weekly renewal much easier
-- Use the iPhone's microphone
 - Eye contact correction
 - 10-bit colour and HEVC for better quality at the same data rate
 - Several iPhones as several cameras

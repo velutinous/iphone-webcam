@@ -147,6 +147,15 @@ Under **Overlays**, click **Add** and pick a picture, text, a name tag, a clock,
 
 **Going away for a moment?** Click **Be right back**. Your whole picture is covered until you click **I'm back**. Your microphone stays on, so mute it in your app.
 
+### Use your iPhone's microphone
+
+1. Install [VB-CABLE](https://vb-audio.com/Cable/) and restart your PC. It's a free program by VB-Audio that Windows needs for this.
+2. In Velvet on your PC, open **Settings → Microphone** and turn on **Use iPhone microphone**.
+3. Your iPhone asks for the microphone. Tap **Allow**.
+4. In your video app, pick **CABLE Output** as the microphone. In Discord that's **User Settings → Voice & Video → Input Device**.
+
+Speak, and the bar in Velvet moves. While it's on, your iPhone shows an orange dot. **Mute** in Velvet sends silence, but the iPhone keeps recording until you turn the microphone off.
+
 ### The Velvet badge
 
 A small badge in the bottom right corner tells people you're using Velvet. It's on when you install the app, and the people you call can see it.
