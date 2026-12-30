@@ -191,6 +191,7 @@ internal sealed class AppController
         ApplyPicture();
         ApplyBackground();
         ApplyLight();
+        ApplyMicrophone();
         Engine.SetBadge(Settings.ShowBadge);
         ApplyColor();
         ApplyEffects();
@@ -335,6 +336,12 @@ internal sealed class AppController
     {
         if (_stopped) return;
         _overlays.Update(Settings.Overlays, Format.Width, Format.Height);
+        ScheduleSave();
+    }
+
+    public void ApplyMicrophone()
+    {
+        Engine.SetMicrophone(Settings.UseMicrophone, Settings.MuteMicrophone);
         ScheduleSave();
     }
 

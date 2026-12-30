@@ -24,6 +24,7 @@
                 <ui:NavigationViewItem Content="General" Icon="{ui:SymbolIcon Home24}" TargetPageType="{x:Type pages:GeneralPage}" />
                 <ui:NavigationViewItem Content="Mobile devices" Icon="{ui:SymbolIcon Phone24}" TargetPageType="{x:Type pages:DevicesPage}" />
                 <ui:NavigationViewItem Content="Video" Icon="{ui:SymbolIcon Video24}" TargetPageType="{x:Type pages:VideoPage}" />
+                <ui:NavigationViewItem Content="Microphone" Icon="{ui:SymbolIcon Mic24}" TargetPageType="{x:Type pages:MicrophonePage}" />
             </ui:NavigationView.MenuItems>
             <ui:NavigationView.FooterMenuItems>
                 <ui:NavigationViewItem Content="Help" Icon="{ui:SymbolIcon QuestionCircle24}" TargetPageType="{x:Type pages:HelpPage}" />

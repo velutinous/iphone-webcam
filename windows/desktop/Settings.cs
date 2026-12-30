@@ -63,6 +63,10 @@ internal sealed class Settings
     /// <summary>0..100, darker corners.</summary>
     public int Vignette { get; set; }
 
+    /// <summary>Play the iPhone's microphone into VB-CABLE, so apps can use it.</summary>
+    public bool UseMicrophone { get; set; }
+    public bool MuteMicrophone { get; set; }
+
     /// <summary>Show the Velvet badge on the picture, which helps other people find the app.</summary>
     public bool ShowBadge { get; set; } = true;
     /// <summary>The note that explains the badge was answered.</summary>

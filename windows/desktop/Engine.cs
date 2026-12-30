@@ -54,6 +54,25 @@ internal struct EnginePicture
     public int Lens;
 }
 
+internal enum MicrophoneState
+{
+    Off = 0,
+    /// <summary>VB-CABLE isn't installed, or is switched off in Windows.</summary>
+    NoCable = 1,
+    /// <summary>No sound from the iPhone: not connected, or its app is too old.</summary>
+    Waiting = 2,
+    NotAllowed = 3,
+    On = 4,
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct EngineMicrophone
+{
+    public MicrophoneState State;
+    /// <summary>Loudest sound since the last call, 0..1.</summary>
+    public float Level;
+}
+
 internal enum FramingState
 {
     Off = 0,
@@ -208,6 +227,19 @@ internal static class Engine
     {
         var error = new StringBuilder(256);
         return CheckFilterFile(path, error, error.Capacity) ? null : error.ToString();
+    }
+
+    /// <summary>Plays the iPhone's microphone into VB-CABLE, and into nothing else.</summary>
+    [DllImport(Dll, EntryPoint = "VELVET_SetMicrophone")]
+    public static extern void SetMicrophone([MarshalAs(UnmanagedType.Bool)] bool enabled, [MarshalAs(UnmanagedType.Bool)] bool muted);
+
+    [DllImport(Dll, EntryPoint = "VELVET_GetMicrophone")]
+    private static extern void GetMicrophone(out EngineMicrophone microphone);
+
+    public static EngineMicrophone GetMicrophone()
+    {
+        GetMicrophone(out EngineMicrophone microphone);
+        return microphone;
     }
 
     [DllImport(Dll, EntryPoint = "VELVET_SetBadge")]

@@ -1,0 +1,56 @@
+<Page x:Class="Velvet.Desktop.Pages.MicrophonePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Microphone"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="32,20,32,32" MaxWidth="1000">
+            <TextBlock Text="Microphone" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,20" />
+
+            <ui:CardControl Icon="{ui:SymbolIcon Mic24}" Margin="0,0,0,4">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Use iPhone microphone" />
+                        <TextBlock Text="Then pick “CABLE Output” as the microphone in your video app."
+                                   Style="{StaticResource SecondaryText}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch x:Name="UseSwitch" Checked="OnChanged" Unchecked="OnChanged"
+                                 AutomationProperties.Name="Use iPhone microphone" />
+            </ui:CardControl>
+
+            <ui:CardControl Icon="{ui:SymbolIcon MicOff24}" Margin="0,0,0,4">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Mute" />
+                        <TextBlock Text="Sends silence. The iPhone still shows that its microphone is on."
+                                   Style="{StaticResource SecondaryText}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch x:Name="MuteSwitch" Checked="OnChanged" Unchecked="OnChanged" AutomationProperties.Name="Mute" />
+            </ui:CardControl>
+
+            <ui:CardControl Icon="{ui:SymbolIcon Info24}" Margin="0,0,0,4">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock x:Name="StateTitle" />
+                        <TextBlock x:Name="StateText" Style="{StaticResource SecondaryText}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ProgressBar x:Name="LevelBar" Width="180" Maximum="1" AutomationProperties.Name="Microphone level" />
+            </ui:CardControl>
+
+            <ui:CardControl x:Name="CableCard" Icon="{ui:SymbolIcon ArrowDownload24}" Margin="0,0,0,4">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Get VB-CABLE" />
+                        <TextBlock Text="Windows needs this separate program to offer the iPhone as a microphone. It's made by VB-Audio, not by Velvet."
+                                   Style="{StaticResource SecondaryText}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button Content="Open website" Icon="{ui:SymbolIcon Open24}" Click="OnCableClick" />
+            </ui:CardControl>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
