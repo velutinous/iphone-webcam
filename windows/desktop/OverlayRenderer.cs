@@ -519,7 +519,7 @@ internal static class OverlayArt
         clean.Rotation = double.IsFinite(item.Rotation) ? Math.IEEERemainder(item.Rotation, 360) : 0;
         clean.Opacity = Math.Clamp(item.Opacity, 5, 100);
         clean.Minutes = Math.Clamp(item.Minutes, 1, 60);
-        bool oneLine = item.Kind == OverlayKind.NameTag;
+        bool oneLine = item.Kind is OverlayKind.NameTag or OverlayKind.Animated;
         clean.Text = CleanText(item.Text, oneLine);
         clean.Detail = CleanText(item.Detail, oneLine);
         clean.File = item.File ?? "";
@@ -595,7 +595,7 @@ internal static class OverlayArt
     // ---- Measuring
 
     public static Key KeyOf(OverlayItem item, double aspect, string time) =>
-        new(item.Kind, time.Length > 0 ? time : item.Text, item.Detail, item.Size, item.Color, item.Accent, item.Box, aspect);
+        new(item.Kind, time.Length > 0 ? time : item.Text, item.Detail, item.Kind == OverlayKind.Animated ? item.Border : item.Size, item.Color, item.Accent, item.Box, aspect);
 
     /// <summary>Width and height of an item that doesn't fill the picture. Any thread.</summary>
     public static Size BoxOf(OverlayItem item, double aspect)
@@ -754,6 +754,9 @@ internal static class OverlayArt
                 group.Children.Add(FullPicture(CoverPixels(width, height, accent), width, height, aspect));
                 DrawCoverText(group, item, aspect, color, accent);
                 break;
+            case OverlayKind.Animated:
+                DrawFrameName(group, item, aspect, color);
+                break;
         }
         group.Freeze();
         return group;
@@ -891,6 +894,21 @@ internal static class OverlayArt
             Drawing written = Written(detail, 0, top + (title?.Height ?? 0) + gap);
             group.Children.Add(new DrawingGroup { Children = { written }, Transform = place });
         }
+    }
+
+    /// <summary>The name on the bar of an animated frame. The engine draws the frame and the bar (AnimatedFrame.h), so the
+    /// numbers for its place must match.</summary>
+    private static void DrawFrameName(DrawingGroup group, OverlayItem item, double aspect, Color color)
+    {
+        if (item.Text.Length == 0) return;
+        double border = item.Border / 100.0, em = 0.05 * Height, width = 0.8 * (0.6 + 0.4 * border) - 0.2;
+        FormattedText name = Fit(item.Text, ref em, FontWeights.Bold, Solid(Readable(color, Colors.Black)), width * Height, 0.075 * Height, 0, 0, TextAlignment.Center);
+        double middle = Height * (1 - 0.062 * border - 0.038);
+        group.Children.Add(new DrawingGroup
+        {
+            Children = { Written(name, 0, middle - name.Height / 2) },
+            Transform = new TranslateTransform(Height * aspect / 2, 0),
+        });
     }
 
     /// <summary>A rounded box around 0, 0 with a soft shadow.</summary>

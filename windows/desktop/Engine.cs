@@ -252,6 +252,17 @@ internal static class Engine
     /// <summary>Lays a see-through picture (premultiplied BGRA) over the finished one; null = nothing. The engine copies it. Any thread.</summary>
     public static bool SetOverlay(byte[]? bgra, int width, int height) => SetOverlay(bgra, width, height, width * 4);
 
+    [DllImport(Dll, EntryPoint = "VELVET_SetAnimatedFrame")]
+    private static extern void SetAnimatedFrame(int style, float strength, float speed, float size, uint rgb, [MarshalAs(UnmanagedType.Bool)] bool nameBar);
+
+    /// <summary>Puts a moving frame around the picture, under the overlay; null = none.</summary>
+    public static void SetAnimatedFrame(OverlayItem? item)
+    {
+        if (item == null) SetAnimatedFrame(0, 1, 1, 1, 0, false);
+        else SetAnimatedFrame((int)item.Style, item.Glow / 100f, item.Speed / 100f, item.Border / 100f,
+            Convert.ToUInt32(item.Accent.TrimStart('#'), 16), !string.IsNullOrWhiteSpace(item.Text));
+    }
+
     [DllImport(Dll, EntryPoint = "VELVET_SetColor")]
     public static extern void SetColor(float strength, float contrast, float saturation, float vignette);
 
