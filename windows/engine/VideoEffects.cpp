@@ -4,8 +4,11 @@
 
 #include <d3dcompiler.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <string>
+#include <system_error>
 
 using Microsoft::WRL::ComPtr;
 
@@ -41,7 +44,8 @@ namespace
         float hasOutline;      // 0: nobody is known to be in this frame, so the background covers all of it
         float backgroundLod;   // detail level that fits the output size
         float overlayOn;       // 1: lay the overlay over the picture
-        float pad3[2];
+        float frameOn;         // 1: put the moving frame around the picture
+        float pad3;
         float lightDirection[3]; // towards the light in the input picture: right, down, towards the viewer
         float lightStrength;     // 0: no light
         float lightColor[3];
@@ -59,6 +63,7 @@ Texture2D<float4> Background : register(t4);
 Texture2D<float>  Outline : register(t5);    // covers the whole input picture
 Texture2D<float>  Shape : register(t6);      // same area: how far the people stand out, very smooth
 Texture2D<float4> OverlayImage : register(t7); // premultiplied alpha, covers the whole output
+Texture2D<float4> FrameImage : register(t8);   // same
 SamplerState Linear    : register(s0);
 
 cbuffer Params : register(b0)
@@ -87,7 +92,8 @@ cbuffer Params : register(b0)
     float  HasOutline;
     float  BackgroundLod;
     float  OverlayOn;
-    float2 Pad3;
+    float  FrameOn;
+    float  Pad3;
     float3 LightDirection;
     float  LightStrength;
     float3 LightColor;
@@ -262,11 +268,12 @@ float4 BadgeAt(float2 outUV)
     return BadgeImage.SampleLevel(Linear, c, 0);
 }
 
-// Also placed in the output. Lies over everything but the badge.
+// Also placed in the output. Lies over everything but the badge; the moving frame is right under it.
 float4 OverlayAt(float2 outUV)
 {
-    if (OverlayOn < 0.5) return 0;
-    return OverlayImage.SampleLevel(Linear, outUV, 0);
+    float4 o = OverlayOn < 0.5 ? 0 : OverlayImage.SampleLevel(Linear, outUV, 0);
+    if (FrameOn > 0.5) o += FrameImage.SampleLevel(Linear, outUV, 0) * (1 - o.a);
+    return o;
 }
 
 float PictureY(VSOut i)
@@ -372,10 +379,11 @@ float2 PS_UV(VSOut i) : SV_Target
 }
 )hlsl";
 
-    HRESULT Compile(const char* entry, const char* profile, ComPtr<ID3DBlob>& blob)
+    template <size_t N>
+    HRESULT Compile(const char (&source)[N], const char* entry, const char* profile, ComPtr<ID3DBlob>& blob, const D3D_SHADER_MACRO* macros = nullptr)
     {
         ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(ShaderSource, sizeof(ShaderSource) - 1, "VideoEffects", nullptr, nullptr,
+        HRESULT hr = D3DCompile(source, N - 1, "VideoEffects", macros, nullptr,
                                 entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &errors);
         if (FAILED(hr) && errors)
         {
@@ -412,9 +420,9 @@ HRESULT VideoEffects::Initialize(GpuDevice* gpu, UINT outputWidth, UINT outputHe
     m_outH = outputHeight;
 
     ComPtr<ID3DBlob> vs, psY, psUV;
-    HRESULT hr = Compile("VS", "vs_5_0", vs);
-    if (SUCCEEDED(hr)) hr = Compile("PS_Y", "ps_5_0", psY);
-    if (SUCCEEDED(hr)) hr = Compile("PS_UV", "ps_5_0", psUV);
+    HRESULT hr = Compile(ShaderSource, "VS", "vs_5_0", vs);
+    if (SUCCEEDED(hr)) hr = Compile(ShaderSource, "PS_Y", "ps_5_0", psY);
+    if (SUCCEEDED(hr)) hr = Compile(ShaderSource, "PS_UV", "ps_5_0", psUV);
     if (FAILED(hr)) return hr;
 
     hr = device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &m_vs);
@@ -630,6 +638,87 @@ HRESULT VideoEffects::EnsureOverlay(const OverlayImage* image)
     return S_OK;
 }
 
+bool VideoEffects::DrawFrame(const AnimatedFrame& frame)
+{
+    ID3D11Device* device = m_gpu->Device();
+    ID3D11DeviceContext* context = m_gpu->Context();
+    // Compiling takes up to a second, so it happens on another thread. The picture goes on without a frame meanwhile.
+    if (m_frameCompiling.valid() && m_frameCompiling.wait_for(std::chrono::seconds(0)) == std::future_status::ready) m_framePixels = m_frameCompiling.get();
+    if (m_frameStyle != frame.style && !m_frameCompiling.valid())
+    {
+        m_frameStyle = frame.style; // also when it fails: don't try again with every frame
+        m_framePixels.Reset();
+        try
+        {
+            m_frameCompiling = std::async(std::launch::async, [style = frame.style, keep = ComPtr<ID3D11Device>(device)] {
+                const std::string number = std::to_string(style);
+                const D3D_SHADER_MACRO macros[] = { { "STYLE", number.c_str() }, {} };
+                ComPtr<ID3DBlob> code;
+                ComPtr<ID3D11PixelShader> pixels;
+                if (SUCCEEDED(Compile(AnimatedFrameSource, "PS_Frame", "ps_5_0", code, macros)))
+                    keep->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &pixels);
+                return pixels;
+            });
+        }
+        catch (const std::system_error&) {} // no thread to be had
+    }
+    if (m_frameStyle != frame.style || !m_framePixels) return false;
+
+    struct alignas(16) FrameConstants
+    {
+        float tint[3], time;
+        float aspect, strength, wide, nameBar;
+    };
+    if (!m_frameConstants)
+    {
+        const CD3D11_BUFFER_DESC desc(sizeof(FrameConstants), D3D11_BIND_CONSTANT_BUFFER);
+        if (FAILED(device->CreateBuffer(&desc, nullptr, &m_frameConstants))) return false;
+    }
+    // Glows and smoke don't get better with more pixels than this, only slower.
+    const UINT height = std::min(m_outH, 1080u), width = m_outW * height / m_outH;
+    if (!m_frameView || m_frameW != width || m_frameH != height)
+    {
+        m_frameTarget.Reset();
+        m_frameView.Reset();
+        HRESULT hr = CreateTexture(device, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_USAGE_DEFAULT,
+                                   D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, m_frameTexture);
+        if (SUCCEEDED(hr)) hr = device->CreateRenderTargetView(m_frameTexture.Get(), nullptr, &m_frameTarget);
+        if (SUCCEEDED(hr)) hr = device->CreateShaderResourceView(m_frameTexture.Get(), nullptr, &m_frameView);
+        if (FAILED(hr))
+        {
+            m_frameView.Reset();
+            return false;
+        }
+        m_frameW = width;
+        m_frameH = height;
+    }
+
+    FrameConstants c{};
+    for (int i = 0; i < 3; ++i) c.tint[i] = std::clamp(frame.color[i], 0.0f, 1.0f);
+    c.time = frame.time;
+    c.aspect = static_cast<float>(m_outW) / m_outH;
+    c.strength = std::clamp(frame.strength, 0.0f, 2.0f);
+    c.wide = std::clamp(frame.size, 0.5f, 1.5f);
+    c.nameBar = frame.nameBar ? 1.0f : 0.0f;
+    context->UpdateSubresource(m_frameConstants.Get(), 0, nullptr, &c, 0, 0);
+
+    const D3D11_VIEWPORT viewport{ 0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1 };
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->IASetInputLayout(nullptr);
+    context->VSSetShader(m_vs.Get(), nullptr, 0);
+    context->PSSetShader(m_framePixels.Get(), nullptr, 0);
+    context->PSSetConstantBuffers(0, 1, m_frameConstants.GetAddressOf());
+    context->RSSetState(nullptr);
+    context->RSSetViewports(1, &viewport);
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+    context->OMSetDepthStencilState(nullptr, 0);
+    context->OMSetRenderTargets(1, m_frameTarget.GetAddressOf(), nullptr);
+    context->Draw(3, 0);
+    ID3D11RenderTargetView* none[] = { nullptr };
+    context->OMSetRenderTargets(1, none, nullptr);
+    return true;
+}
+
 HRESULT VideoEffects::UploadOutline(const Outline& outline)
 {
     if (!m_outline || m_outlineW != outline.width || m_outlineH != outline.height)
@@ -754,6 +843,7 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
 
     Constants c{};
     c.overlayOn = m_overlayId != 0 ? 1.0f : 0.0f;
+    c.frameOn = params.effects.frame.on() && DrawFrame(params.effects.frame) ? 1.0f : 0.0f;
     if (m_background)
     {
         c.backgroundOn = 1;
@@ -897,7 +987,7 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     ID3D11Buffer* buffers[] = { m_constants.Get() };
     context->PSSetConstantBuffers(0, 1, buffers);
     ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get(), m_lutView.Get(), m_badgeView.Get(),
-                                          m_backgroundView.Get(), m_outlineView.Get(), m_shapeView.Get(), m_overlayView.Get() };
+                                          m_backgroundView.Get(), m_outlineView.Get(), m_shapeView.Get(), m_overlayView.Get(), m_frameView.Get() };
     context->PSSetShaderResources(0, ARRAYSIZE(views), views);
     ID3D11SamplerState* samplers[] = { m_sampler.Get() };
     context->PSSetSamplers(0, 1, samplers);

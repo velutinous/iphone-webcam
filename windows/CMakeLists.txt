@@ -22,6 +22,7 @@ target_link_libraries(VelvetSource PRIVATE mfplat mfuuid runtimeobject advapi32)
 # Engine: discovery, connection, GPU H.264 decoding, virtual camera registration and preview (C API).
 add_library(VelvetEngine SHARED
     engine/Engine.cpp
+    engine/AnimatedFrame.h
     engine/Background.cpp
     engine/Background.h
     engine/Badge.cpp
@@ -77,3 +78,6 @@ target_link_libraries(ColorTest PRIVATE gdiplus mfplat mfuuid d3d11 dxgi d3dcomp
 
 add_executable(CaptureTest tools/CaptureTest.cpp)
 target_link_libraries(CaptureTest PRIVATE mfplat mf mfreadwrite mfuuid windowscodecs ole32)
+
+add_executable(FrameTest tools/FrameTest.cpp engine/VideoEffects.cpp engine/Badge.cpp engine/GpuDevice.cpp)
+target_link_libraries(FrameTest PRIVATE VelvetEngine gdiplus mfplat mfuuid d3d11 dxgi d3dcompiler ole32)

@@ -170,6 +170,12 @@ public:
     }
     void SetBadge(bool show) { m_badge = show; }
     bool SetOverlay(const uint8_t* bgra, int32_t width, int32_t height, int32_t stride) { return m_overlay.Set(bgra, width, height, stride); }
+    void SetAnimatedFrame(const AnimatedFrame& frame, float speed)
+    {
+        std::lock_guard lock(m_colorLock);
+        m_frame = frame;
+        m_frameSpeed = speed;
+    }
 
     void SetColor(const ColorSettings& color)
     {
@@ -243,6 +249,8 @@ private:
     std::mutex m_colorLock; // m_lut and m_color
     std::shared_ptr<const ColorLut> m_lut;
     ColorSettings m_color;
+    AnimatedFrame m_frame; // under m_colorLock, like the speed
+    float m_frameSpeed = 1;
     void OutlineNeedChanged(bool before);
     bool NeedsOutline() const { return m_background || m_light.on(); } // under m_colorLock
     LightSettings m_light;                               // under m_colorLock, like the next four
@@ -803,6 +811,7 @@ std::wstring Engine::Stream(SOCKET s)
         m_shownCrop = {};
     }
     auto lastFrameTime = std::chrono::steady_clock::now();
+    double frameTime = 0; // of the moving frame
     vcam::CameraFormat appliedFormat{};
 
     // Tell the phone which format to capture and stream (older iPhone app versions ignore it).
@@ -940,6 +949,10 @@ std::wstring Engine::Stream(SOCKET s)
             params.effects.lut = m_lut;
             params.effects.color = m_color;
             params.effects.light = m_light;
+            params.effects.frame = m_frame;
+            // Starts again now and then, because movements get jerky once the number is large.
+            frameTime = std::fmod(frameTime + std::clamp(dt, 0.0, 0.1) * m_frameSpeed, 1800.0);
+            params.effects.frame.time = static_cast<float>(frameTime);
             m_shownCrop = params.crop;
         }
         params.faces = predicted;
@@ -1164,6 +1177,16 @@ VELVET_API void __stdcall VELVET_SetBadge(BOOL show) { TheEngine().SetBadge(show
 VELVET_API BOOL __stdcall VELVET_SetOverlay(const uint8_t* bgra, int32_t width, int32_t height, int32_t stride)
 {
     return TheEngine().SetOverlay(bgra, width, height, stride) ? TRUE : FALSE;
+}
+VELVET_API void __stdcall VELVET_SetAnimatedFrame(int32_t style, float strength, float speed, float size, uint32_t rgb, BOOL nameBar)
+{
+    AnimatedFrame frame;
+    frame.style = style > 0 && style < AnimatedFrame::Count ? style : AnimatedFrame::Off;
+    frame.strength = std::clamp(strength, 0.2f, 1.5f);
+    frame.size = std::clamp(size, 0.5f, 1.5f);
+    for (int i = 0; i < 3; ++i) frame.color[i] = ((rgb >> (16 - 8 * i)) & 0xFF) / 255.0f;
+    frame.nameBar = nameBar != FALSE;
+    TheEngine().SetAnimatedFrame(frame, std::clamp(speed, 0.1f, 3.0f));
 }
 
 VELVET_API void __stdcall VELVET_SetColor(float strength, float contrast, float saturation, float vignette)

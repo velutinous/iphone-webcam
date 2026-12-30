@@ -177,6 +177,12 @@ VELVET_API BOOL __stdcall VELVET_IsOutlineMissing();
 // the current overlay if the arguments make no sense or there isn't enough memory.
 VELVET_API BOOL __stdcall VELVET_SetOverlay(const uint8_t* bgra, int32_t width, int32_t height, int32_t stride);
 
+// Puts a moving frame around the finished picture, under the overlay. style: 0 = off, 1 = Hellfire, 2 = Magma,
+// 3 = Neon tube, 4 = Neon waves, 5 = Storm, 6 = Black smoke, 7 = Cyber, 8 = Galaxy, 9 = Red ops, 10 = Toxic.
+// strength 0.2..1.5, speed 0.1..3, size 0.5..1.5 (1 = normal for all three); rgb = 0xRRGGBB. nameBar leaves room for a
+// name at the bottom, which the overlay has to write. Needs the graphics card; without it there is no frame.
+VELVET_API void __stdcall VELVET_SetAnimatedFrame(int32_t style, float strength, float speed, float size, uint32_t rgb, BOOL nameBar);
+
 // Plays the iPhone's microphone into VB-CABLE, a separate program, so apps can use it as their microphone.
 // Never plays into anything else. Off by default. Muting is instant; the iPhone keeps recording.
 VELVET_API void __stdcall VELVET_SetMicrophone(BOOL enabled, BOOL muted);
