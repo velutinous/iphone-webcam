@@ -1180,13 +1180,14 @@ VELVET_API BOOL __stdcall VELVET_SetOverlay(const uint8_t* bgra, int32_t width, 
 }
 VELVET_API void __stdcall VELVET_SetAnimatedFrame(int32_t style, float strength, float speed, float size, uint32_t rgb, BOOL nameBar)
 {
+    const auto within = [](float value, float low, float high) { return std::isfinite(value) ? std::clamp(value, low, high) : 1.0f; };
     AnimatedFrame frame;
     frame.style = style > 0 && style < AnimatedFrame::Count ? style : AnimatedFrame::Off;
-    frame.strength = std::clamp(strength, 0.2f, 1.5f);
-    frame.size = std::clamp(size, 0.5f, 1.5f);
+    frame.strength = within(strength, 0.2f, 1.5f);
+    frame.size = within(size, 0.5f, 1.5f);
     for (int i = 0; i < 3; ++i) frame.color[i] = ((rgb >> (16 - 8 * i)) & 0xFF) / 255.0f;
     frame.nameBar = nameBar != FALSE;
-    TheEngine().SetAnimatedFrame(frame, std::clamp(speed, 0.1f, 3.0f));
+    TheEngine().SetAnimatedFrame(frame, within(speed, 0.1f, 3.0f));
 }
 
 VELVET_API void __stdcall VELVET_SetColor(float strength, float contrast, float saturation, float vignette)
