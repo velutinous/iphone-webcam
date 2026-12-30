@@ -26,7 +26,7 @@ Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), wh
 - Choose the resolution: **4K 30 fps, 1080p 60/30 fps or 720p 60/30 fps** — or **4K → 1080p**, which films in 4K for apps that only take 1080p
 - **Auto-framing** follows your face (like Center Stage), or **Frame me** zooms in once on demand and keeps that framing
 - **Retouch**: reduce facial redness and smooth skin — applied only to skin on your face
-- **Overlays** on top of your picture: photos and logos, GIFs, text, a name tag, a clock, a countdown, a frame, and a one-click **Be right back** screen
+- **Overlays** on top of your picture: photos and logos, GIFs, text, a name tag, a clock, a countdown, a frame, an animated frame (fire, neon, lightning and more), and a one-click **Be right back** screen
 - **Backgrounds**: blur the room, or replace it with a built-in scene or your own picture, in every app
 - **Studio light** that shines on you, not on the room
 - **Colour filters** and your own **colour grading files** (`.cube` LUTs), at every size including 4K, plus contrast, saturation and vignette
@@ -251,7 +251,7 @@ Both are hardest work for the phone at 4K and 60 fps; if the frame rate drops, c
 
 ### Overlays
 
-Click **Add** under **Overlays** and pick a picture, text, a name tag, a clock, a countdown or a frame. Drag it on the preview to move it, pull a corner to resize it. You can also drop pictures and GIFs onto the preview. Everyone you call sees them, in every app, and they're never mirrored or zoomed with the camera.
+Click **Add** under **Overlays** and pick a picture, text, a name tag, a clock, a countdown, a frame or an animated frame. Drag it on the preview to move it, pull a corner to resize it. You can also drop pictures and GIFs onto the preview. Everyone you call sees them, in every app, and they're never mirrored or zoomed with the camera.
 
 **Be right back** covers your whole picture with one click until you click **I'm back**. If you restart Velvet meanwhile, the cover stays on. It doesn't mute your microphone.
 
@@ -358,7 +358,7 @@ git tag v1.2.3 && git push origin v1.2.3
 | [windows/common/SharedFrame.h](windows/common/SharedFrame.h) | Shared-memory contract between the engine and the source DLL |
 | [windows/cli/](windows/cli/) | `VelvetCli.exe`, a console front end for the engine |
 | [windows/installer/](windows/installer/) | Inno Setup script and packaging script |
-| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone), `ColorTest` (checks filters and `.cube` files), `BackgroundTest` (checks backgrounds and studio light), `OverlayTest` (checks overlays), `AudioBufferTest` (checks the microphone's sound buffer) and `UsbTest` (checks the cable connection) |
+| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone), `ColorTest` (checks filters and `.cube` files), `BackgroundTest` (checks backgrounds and studio light), `OverlayTest` (checks overlays), `FrameTest` (checks animated frames), `AudioBufferTest` (checks the microphone's sound buffer) and `UsbTest` (checks the cable connection) |
 
 **Protocol.** The iPhone listens on TCP port 5005 and advertises `_velvetcam._tcp` via Bonjour. Each message is `uint32 big-endian length | uint8 type | payload`:
 type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s), type `3` = outline of the people in the next type `1` message (`uint8 flags`, 1 = this frame's background is blurred; `uint16 BE width`, `uint16 BE height`, then runs of `uint8 length - 1`, `uint8 value`; 0×0 = not available), type `4` = sound of the microphone (48 kHz mono, signed 16-bit little-endian; empty = not allowed on the iPhone), sent only while asked for. Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings, and `B` + `0x80 + strength` (0-100, 0 = off) for the background blur, `M` + `0x80 + 0/1` to switch the outlines (type `3`) off or on, `D` + `0x80 + focus` (0 = automatic, 1-101 = near to far) for the focus, and `T` + `0x80 + x` + `0x80 + y` (0-100 %) to focus once on a point, and `A` + `0x80 + 0/1` to switch the microphone (type `4`) off or on. Over a cable the same connection goes through the usbmux service of iTunes on `127.0.0.1:27015` ([UsbMux.cpp](windows/engine/UsbMux.cpp)). When the network can't keep up, the phone drops frames until the next keyframe.

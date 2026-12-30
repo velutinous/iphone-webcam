@@ -135,7 +135,7 @@ The best thing you can do is free: put a lamp or window **in front of you**, not
 
 ### Put things on your picture
 
-Under **Overlays**, click **Add** and pick a picture, text, a name tag, a clock, a countdown or a frame. You can also drop pictures and GIFs onto the preview.
+Under **Overlays**, click **Add** and pick a picture, text, a name tag, a clock, a countdown, a frame or an animated frame. You can also drop pictures and GIFs onto the preview.
 
 | To | Do this |
 |---|---|
@@ -144,6 +144,8 @@ Under **Overlays**, click **Add** and pick a picture, text, a name tag, a clock,
 | Hide it for now | Click the eye in the list. |
 | Put it in front or behind | Use the arrows below the list. |
 | Delete it | Select it and press **Delete**. |
+
+**Want a frame that moves?** Pick **Animated frame**, then a style: Hellfire, Magma, Neon tube, Neon waves, Storm, Black smoke, Cyber, Galaxy, Red ops or Toxic. Type your name to show it on a bar at the bottom. You can change the colour, brightness, speed and width. There can be one at a time, and it stays behind your other overlays. It needs a DirectX 11 graphics card.
 
 **Going away for a moment?** Click **Be right back**. Your whole picture is covered until you click **I'm back**. Your microphone stays on, so mute it in your app.
 
