@@ -63,6 +63,10 @@ internal sealed class Settings
     /// <summary>0..100, darker corners.</summary>
     public int Vignette { get; set; }
 
+    /// <summary>Play the iPhone's microphone into VB-CABLE, so apps can use it.</summary>
+    public bool UseMicrophone { get; set; }
+    public bool MuteMicrophone { get; set; }
+
     /// <summary>Show the Velvet badge on the picture, which helps other people find the app.</summary>
     public bool ShowBadge { get; set; } = true;
     /// <summary>The note that explains the badge was answered.</summary>
@@ -201,9 +205,20 @@ internal sealed class Settings
             item.Color = ParseColor(item.Color) ?? defaults.Color;
             item.Accent = ParseColor(item.Accent) ?? defaults.Accent;
             item.Minutes = Math.Clamp(item.Minutes, 1, 60);
+            if (!Enum.IsDefined(item.Style)) item.Style = defaults.Style;
+            item.Glow = Math.Clamp(item.Glow, 20, 150);
+            item.Speed = Math.Clamp(item.Speed, 10, 300);
+            item.Border = Math.Clamp(item.Border, 50, 150);
             // A countdown that ended while Velvet was closed waits to be started again. One that would
             // run longer than it can (the PC's clock was changed) does too.
             if (item.EndsAtUtc is { } end && (end <= now || end > now.AddMinutes(item.Minutes))) item.EndsAtUtc = null;
+            if (item.Kind == OverlayKind.Animated)
+            {
+                // Only one, behind everything else.
+                if (repaired.Exists(i => i.Kind == OverlayKind.Animated)) OverlaysLost = true;
+                else repaired.Insert(0, item);
+                continue;
+            }
             repaired.Add(item);
         }
         // Too many: covers stay, because someone may rely on being hidden.

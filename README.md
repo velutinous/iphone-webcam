@@ -26,7 +26,7 @@ Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), wh
 - Choose the resolution: **4K 30 fps, 1080p 60/30 fps or 720p 60/30 fps** — or **4K → 1080p**, which films in 4K for apps that only take 1080p
 - **Auto-framing** follows your face (like Center Stage), or **Frame me** zooms in once on demand and keeps that framing
 - **Retouch**: reduce facial redness and smooth skin — applied only to skin on your face
-- **Overlays** on top of your picture: photos and logos, GIFs, text, a name tag, a clock, a countdown, a frame, and a one-click **Be right back** screen
+- **Overlays** on top of your picture: photos and logos, GIFs, text, a name tag, a clock, a countdown, a frame, an animated frame (fire, neon, lightning and more), and a one-click **Be right back** screen
 - **Backgrounds**: blur the room, or replace it with a built-in scene or your own picture, in every app
 - **Studio light** that shines on you, not on the room
 - **Colour filters** and your own **colour grading files** (`.cube` LUTs), at every size including 4K, plus contrast, saturation and vignette
@@ -40,7 +40,7 @@ Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), wh
 - **Windows 11** (x64 or ARM64). The virtual camera API doesn't exist on Windows 10.
 - **iPhone** with iOS 16 or later. 4K needs an iPhone 6s or newer (back camera) / iPhone 11 or newer (front camera), 60 fps an iPhone 6s or newer; if the camera can't do the chosen format, the iPhone sends the closest one it supports.
 - PC and iPhone on the **same Wi-Fi network** (5 GHz recommended; the PC may be on Ethernet), or a [USB cable](#use-a-usb-cable).
-- A free **Apple ID** to install the iPhone app.
+- A **separate, free Apple ID** to install the iPhone app. We recommend not using your main one.
 
 ## Install on Windows
 
@@ -67,15 +67,17 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1   # removes it again
 
 ## Install on iPhone
 
-Apple only allows App Store apps to be installed freely, so the app is *sideloaded*: you sign it with your own Apple ID.
+Apple only allows App Store apps to be installed freely, so the app is *sideloaded*: you sign it with an Apple ID.
 With a free Apple ID the installation is valid for **7 days**; after that, simply sideload it again (your settings stay).
+
+> **Use a separate, free Apple ID for this, not your main one.** The install tool has to sign in to Apple, and Apple sometimes locks an account when a sign-in looks unusual. Stay signed in to iCloud on the iPhone with your normal Apple ID. [How to make one](docs/GUIDE.md#make-a-separate-apple-id)
 
 ### The easiest way: iloader (no Mac needed)
 
 1. On your PC, install **iTunes** and [**iloader**](https://iloader.app), which is free and open source. Download iloader only from its own site or GitHub page.
 2. Download `Velvet-<version>-unsigned.ipa` from the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest).
 3. Plug in the iPhone, unlock it and tap **Trust**.
-4. In iloader, sign in with your Apple ID, select your iPhone, click **Import IPA** and choose the Velvet file.
+4. In iloader, sign in with your separate Apple ID, select your iPhone, click **Import IPA** and choose the Velvet file.
 5. On the iPhone, trust your Apple ID in *Settings → General → VPN & Device Management*, then turn on *Settings → Privacy & Security → Developer Mode*.
 6. Open **Velvet** and allow **Camera** and **Local Network**.
 
@@ -96,7 +98,7 @@ With a free Apple ID the installation is valid for **7 days**; after that, simpl
    Restart the PC after installing both.
 3. Install [Sideloadly](https://sideloadly.io/) and start it.
 4. Connect the iPhone with a USB cable, unlock it and tap **Trust** on the phone.
-5. In Sideloadly: drag the `.ipa` onto the window, select your iPhone, enter your Apple ID and click **Start**. Enter the verification code if asked.
+5. In Sideloadly: drag the `.ipa` onto the window, select your iPhone, enter your separate Apple ID and click **Start**. Enter the verification code if asked.
    - If you get an error that the bundle ID isn't available, open *Advanced options* and enable **Change bundle ID** (use e.g. `com.yourname.velvet`).
 6. On the iPhone:
    - enable **Developer Mode**: *Settings → Privacy & Security → Developer Mode* → on, then restart and confirm;
@@ -134,7 +136,7 @@ On a Mac, use [AltServer for macOS](https://faq.altstore.io/altstore-classic/how
 1. Connect the iPhone to the PC with a USB cable, unlock it and tap **Trust** (enter your passcode).
 2. Open **iTunes**, sign in with your Apple ID, click the phone icon, and in *Summary* enable **Sync with this iPhone over Wi-Fi**, then click **Apply**. (This lets AltServer reach the phone over Wi-Fi later.)
 3. Click the AltServer tray icon → **Install AltStore** → choose your iPhone.
-4. Enter your Apple ID email and password. They are sent only to Apple, to create the free signing certificate. (Using a separate, free Apple ID just for sideloading is fine too.)
+4. Enter the email and password of your separate Apple ID. They are sent only to Apple, to create the free signing certificate.
 5. Wait for the notification *"Installation Succeeded"*. AltStore appears on the iPhone's home screen (restart the iPhone if it doesn't).
 6. On the iPhone, trust the certificate: **Settings → General → VPN & Device Management** → under *Developer App* tap your Apple ID → **Trust "…"** → **Trust**.
 7. Enable **Developer Mode** (iOS 16+): **Settings → Privacy & Security → Developer Mode** → on → **Restart**. After the restart, unlock the phone and tap **Turn On** when asked.
@@ -251,9 +253,13 @@ Both are hardest work for the phone at 4K and 60 fps; if the frame rate drops, c
 
 ### Overlays
 
-Click **Add** under **Overlays** and pick a picture, text, a name tag, a clock, a countdown or a frame. Drag it on the preview to move it, pull a corner to resize it. You can also drop pictures and GIFs onto the preview. Everyone you call sees them, in every app, and they're never mirrored or zoomed with the camera.
+Click **Add** under **Overlays** and pick a picture, text, a name tag, a clock, a countdown, a frame or an animated frame. Drag it on the preview to move it, pull a corner to resize it. You can also drop pictures and GIFs onto the preview. Everyone you call sees them, in every app, and they're never mirrored or zoomed with the camera.
 
 **Be right back** covers your whole picture with one click until you click **I'm back**. If you restart Velvet meanwhile, the cover stays on. It doesn't mute your microphone.
+
+### Microphone
+
+Velvet can also use your iPhone's microphone. Windows needs the free program [VB-CABLE](https://vb-audio.com/Cable/) for this, which is made by VB-Audio and installed separately. Then turn on **Settings → Microphone → Use iPhone microphone**, allow the microphone on your iPhone, and pick **CABLE Output** as the microphone in your video app. It's off by default, and the iPhone only records while it's on.
 
 ### Colour filters and grading files
 
@@ -354,16 +360,18 @@ git tag v1.2.3 && git push origin v1.2.3
 | [windows/common/SharedFrame.h](windows/common/SharedFrame.h) | Shared-memory contract between the engine and the source DLL |
 | [windows/cli/](windows/cli/) | `VelvetCli.exe`, a console front end for the engine |
 | [windows/installer/](windows/installer/) | Inno Setup script and packaging script |
-| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone), `ColorTest` (checks filters and `.cube` files), `BackgroundTest` (checks backgrounds and studio light), `OverlayTest` (checks overlays) and `UsbTest` (checks the cable connection) |
+| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone), `ColorTest` (checks filters and `.cube` files), `BackgroundTest` (checks backgrounds and studio light), `OverlayTest` (checks overlays), `FrameTest` (checks animated frames), `AudioBufferTest` (checks the microphone's sound buffer) and `UsbTest` (checks the cable connection) |
 
 **Protocol.** The iPhone listens on TCP port 5005 and advertises `_velvetcam._tcp` via Bonjour. Each message is `uint32 big-endian length | uint8 type | payload`:
-type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s), type `3` = outline of the people in the next type `1` message (`uint8 flags`, 1 = this frame's background is blurred; `uint16 BE width`, `uint16 BE height`, then runs of `uint8 length - 1`, `uint8 value`; 0×0 = not available). Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings, and `B` + `0x80 + strength` (0-100, 0 = off) for the background blur, `M` + `0x80 + 0/1` to switch the outlines (type `3`) off or on, `D` + `0x80 + focus` (0 = automatic, 1-101 = near to far) for the focus, and `T` + `0x80 + x` + `0x80 + y` (0-100 %) to focus once on a point. Over a cable the same connection goes through the usbmux service of iTunes on `127.0.0.1:27015` ([UsbMux.cpp](windows/engine/UsbMux.cpp)). When the network can't keep up, the phone drops frames until the next keyframe.
+type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s), type `3` = outline of the people in the next type `1` message (`uint8 flags`, 1 = this frame's background is blurred; `uint16 BE width`, `uint16 BE height`, then runs of `uint8 length - 1`, `uint8 value`; 0×0 = not available), type `4` = sound of the microphone (48 kHz mono, signed 16-bit little-endian; empty = not allowed on the iPhone), sent only while asked for. Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings, and `B` + `0x80 + strength` (0-100, 0 = off) for the background blur, `M` + `0x80 + 0/1` to switch the outlines (type `3`) off or on, `D` + `0x80 + focus` (0 = automatic, 1-101 = near to far) for the focus, and `T` + `0x80 + x` + `0x80 + y` (0-100 %) to focus once on a point, and `A` + `0x80 + 0/1` to switch the microphone (type `4`) off or on. Over a cable the same connection goes through the usbmux service of iTunes on `127.0.0.1:27015` ([UsbMux.cpp](windows/engine/UsbMux.cpp)). When the network can't keep up, the phone drops frames until the next keyframe.
 
 **Virtual camera format.** The app that registered the camera writes the chosen format to `%ProgramData%\Velvet\camera-format.txt`; the camera source (running in the Windows Camera Frame Server as LOCAL SERVICE) offers exactly that format. Because the Frame Server keeps a camera source alive while the camera is registered, the engine re-registers the camera after a format change as soon as no app is using it. Installers stop the Frame Server service so an updated camera DLL is loaded (Windows restarts it on demand).
 
 **Effects pipeline.** Decoded frames stay on the GPU: two pixel-shader passes produce the final NV12 picture at the chosen output size — crop/zoom from the face tracker (follow or on-demand hold), letterboxing, mirror/rotate, bilateral skin smoothing on luma and redness reduction on chroma, masked by a YCbCr skin-tone classifier and the (motion-extrapolated) face ellipses ([VideoEffects.cpp](windows/engine/VideoEffects.cpp), [FaceTracker.cpp](windows/engine/FaceTracker.cpp)).
 
-**Limitations / ideas.** No audio; HEVC would halve bandwidth but Windows needs the paid HEVC extension to decode it.
+**Microphone.** Windows has no supported way for an ordinary app to create a microphone, so the engine plays the sound into VB-CABLE, and never into any other output ([MicOutput.cpp](windows/engine/MicOutput.cpp)). When more than 150 ms piles up it skips ahead ([AudioBuffer.h](windows/engine/AudioBuffer.h)).
+
+**Limitations / ideas.** HEVC would halve bandwidth but Windows needs the paid HEVC extension to decode it.
 
 ## License
 

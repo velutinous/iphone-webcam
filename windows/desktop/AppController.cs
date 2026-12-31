@@ -191,6 +191,7 @@ internal sealed class AppController
         ApplyPicture();
         ApplyBackground();
         ApplyLight();
+        ApplyMicrophone();
         Engine.SetBadge(Settings.ShowBadge);
         ApplyColor();
         ApplyEffects();
@@ -335,6 +336,15 @@ internal sealed class AppController
     {
         if (_stopped) return;
         _overlays.Update(Settings.Overlays, Format.Width, Format.Height);
+        // Under a cover nobody sees it, so the graphics card doesn't have to draw it.
+        bool covered = Settings.Overlays.Exists(i => i.Kind == OverlayKind.Cover && i.Visible);
+        Engine.SetAnimatedFrame(covered ? null : Settings.Overlays.Find(i => i.Kind == OverlayKind.Animated && i.Visible));
+        ScheduleSave();
+    }
+
+    public void ApplyMicrophone()
+    {
+        Engine.SetMicrophone(Settings.UseMicrophone, Settings.MuteMicrophone);
         ScheduleSave();
     }
 

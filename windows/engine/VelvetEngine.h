@@ -56,6 +56,21 @@ enum VELVET_FRAMING : int32_t
     VELVET_FRAMING_PENDING = 3, // waiting for a face to frame on demand
 };
 
+enum VELVET_MIC_STATE : int32_t
+{
+    VELVET_MIC_OFF = 0,
+    VELVET_MIC_NO_CABLE = 1,    // VB-CABLE isn't installed (or is switched off in Windows)
+    VELVET_MIC_WAITING = 2,     // no sound from the iPhone: not connected, or its app is too old
+    VELVET_MIC_NOT_ALLOWED = 3, // the user has to allow the microphone on the iPhone
+    VELVET_MIC_ON = 4,
+};
+
+struct VELVET_MIC
+{
+    int32_t state; // VELVET_MIC_STATE
+    float level;   // loudest sound since the last call, 0..1; 0 while muted
+};
+
 struct VELVET_DEVICE
 {
     wchar_t name[128];      // Bonjour instance name, e.g. "Lev's iPhone"
@@ -161,6 +176,17 @@ VELVET_API BOOL __stdcall VELVET_IsOutlineMissing();
 // first, at most 3840x2160; copied before returning. NULL or 0x0 = no overlay. Returns FALSE and keeps
 // the current overlay if the arguments make no sense or there isn't enough memory.
 VELVET_API BOOL __stdcall VELVET_SetOverlay(const uint8_t* bgra, int32_t width, int32_t height, int32_t stride);
+
+// Puts a moving frame around the finished picture, under the overlay. style: 0 = off, 1 = Hellfire, 2 = Magma,
+// 3 = Neon tube, 4 = Neon waves, 5 = Storm, 6 = Black smoke, 7 = Cyber, 8 = Galaxy, 9 = Red ops, 10 = Toxic.
+// strength 0.2..1.5, speed 0.1..3, size 0.5..1.5 (1 = normal for all three); rgb = 0xRRGGBB. nameBar leaves room for a
+// name at the bottom, which the overlay has to write. Needs the graphics card; without it there is no frame.
+VELVET_API void __stdcall VELVET_SetAnimatedFrame(int32_t style, float strength, float speed, float size, uint32_t rgb, BOOL nameBar);
+
+// Plays the iPhone's microphone into VB-CABLE, a separate program, so apps can use it as their microphone.
+// Never plays into anything else. Off by default. Muting is instant; the iPhone keeps recording.
+VELVET_API void __stdcall VELVET_SetMicrophone(BOOL enabled, BOOL muted);
+VELVET_API void __stdcall VELVET_GetMicrophone(VELVET_MIC* mic);
 
 // Copies up to capacity discovered phones; returns the total number found.
 VELVET_API int32_t __stdcall VELVET_GetDevices(VELVET_DEVICE* devices, int32_t capacity);

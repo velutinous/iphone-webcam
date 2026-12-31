@@ -6,7 +6,7 @@
     <StackPanel>
         <TextBlock Text="Overlays" Style="{StaticResource SectionLabel}" Margin="2,0,0,4" />
         <TextBlock x:Name="EmptyText" Style="{StaticResource SecondaryText}" Margin="2,2,2,0"
-                   Text="Put your name, a logo, a clock or a countdown on top of your picture, in every app." />
+                   Text="Put your name, a logo, a clock or a moving frame on top of your picture, in every app." />
         <UniformGrid Columns="2" Margin="0,8,0,0">
             <ui:Button x:Name="AddButton" Margin="0,0,3,0" HorizontalAlignment="Stretch" Appearance="Primary"
                        Icon="{ui:SymbolIcon Add24}" Content="Add" AutomationProperties.Name="Add overlay"
@@ -68,6 +68,10 @@
                 <ui:Button x:Name="ReplaceButton" Margin="0,10,0,0" HorizontalAlignment="Stretch" Icon="{ui:SymbolIcon Image24}"
                            Content="Choose another picture" ToolTip="Swap the picture and keep its place and size" Click="OnReplaceClick" />
 
+                <StackPanel x:Name="StyleGroup">
+                    <TextBlock Text="Style" Margin="2,10,0,4" />
+                    <ComboBox x:Name="StyleCombo" AutomationProperties.Name="Style" SelectionChanged="OnStyleSelected" />
+                </StackPanel>
                 <StackPanel x:Name="TextGroup">
                     <TextBlock x:Name="TextLabel" Margin="2,10,0,4" />
                     <ui:TextBox x:Name="TextInput" MaxLength="200" TextChanged="OnTextChanged" />
@@ -117,6 +121,27 @@
                                     ToolTip="Colour code, e.g. #7B2340" TextChanged="OnHexChanged" LostKeyboardFocus="OnHexLostFocus" />
                     </Grid>
                     <UniformGrid x:Name="AccentSwatches" Rows="1" />
+                </StackPanel>
+
+                <StackPanel x:Name="MotionGroup">
+                    <Grid Margin="2,12,2,0">
+                        <TextBlock Text="Brightness" />
+                        <TextBlock x:Name="GlowValue" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                    <Slider x:Name="GlowSlider" AutomationProperties.Name="Brightness" Minimum="20" Maximum="150" SmallChange="1" LargeChange="10"
+                            IsMoveToPointEnabled="True" ToolTip="How strongly it glows" ValueChanged="OnSliderChanged" />
+                    <Grid Margin="2,8,2,0">
+                        <TextBlock Text="Speed" />
+                        <TextBlock x:Name="SpeedValue" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                    <Slider x:Name="SpeedSlider" AutomationProperties.Name="Speed" Minimum="10" Maximum="300" SmallChange="5" LargeChange="25"
+                            IsMoveToPointEnabled="True" ToolTip="How fast it moves" ValueChanged="OnSliderChanged" />
+                    <Grid Margin="2,8,2,0">
+                        <TextBlock Text="Width" />
+                        <TextBlock x:Name="BorderValue" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                    <Slider x:Name="BorderSlider" AutomationProperties.Name="Width" Minimum="50" Maximum="150" SmallChange="1" LargeChange="10"
+                            IsMoveToPointEnabled="True" ToolTip="How wide the frame is" ValueChanged="OnSliderChanged" />
                 </StackPanel>
 
                 <StackPanel x:Name="PlaceGroup">

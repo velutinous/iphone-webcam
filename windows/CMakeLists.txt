@@ -22,6 +22,7 @@ target_link_libraries(VelvetSource PRIVATE mfplat mfuuid runtimeobject advapi32)
 # Engine: discovery, connection, GPU H.264 decoding, virtual camera registration and preview (C API).
 add_library(VelvetEngine SHARED
     engine/Engine.cpp
+    engine/AnimatedFrame.h
     engine/Background.cpp
     engine/Background.h
     engine/Badge.cpp
@@ -36,6 +37,9 @@ add_library(VelvetEngine SHARED
     engine/GpuDevice.h
     engine/H264Decoder.cpp
     engine/H264Decoder.h
+    engine/AudioBuffer.h
+    engine/MicOutput.cpp
+    engine/MicOutput.h
     engine/Overlay.h
     engine/FrameWriter.cpp
     engine/FrameWriter.h
@@ -45,7 +49,7 @@ add_library(VelvetEngine SHARED
     engine/VideoEffects.h
     common/SharedFrame.h)
 target_compile_definitions(VelvetEngine PRIVATE VELVET_EXPORTS)
-target_link_libraries(VelvetEngine PRIVATE mfplat mfuuid mfsensorgroup wmcodecdspuuid windowscodecs d3d11 dxgi d3dcompiler gdiplus ws2_32 dnsapi ole32 advapi32)
+target_link_libraries(VelvetEngine PRIVATE mfplat mfuuid mfsensorgroup wmcodecdspuuid windowscodecs d3d11 dxgi d3dcompiler gdiplus ws2_32 dnsapi ole32 advapi32 avrt propsys)
 
 # Command-line front end (the WPF desktop app in desktop/ is the main UI).
 add_executable(VelvetCli cli/main.cpp)
@@ -57,6 +61,8 @@ target_link_libraries(FakePhone PRIVATE mfplat mfuuid wmcodecdspuuid strmiids ws
 
 add_executable(PictureTest tools/PictureTest.cpp)
 target_link_libraries(PictureTest PRIVATE VelvetEngine ws2_32)
+
+add_executable(AudioBufferTest tools/AudioBufferTest.cpp)
 
 add_executable(UsbTest tools/UsbTest.cpp engine/UsbMux.cpp)
 target_link_libraries(UsbTest PRIVATE ws2_32)
@@ -72,3 +78,6 @@ target_link_libraries(ColorTest PRIVATE gdiplus mfplat mfuuid d3d11 dxgi d3dcomp
 
 add_executable(CaptureTest tools/CaptureTest.cpp)
 target_link_libraries(CaptureTest PRIVATE mfplat mf mfreadwrite mfuuid windowscodecs ole32)
+
+add_executable(FrameTest tools/FrameTest.cpp engine/VideoEffects.cpp engine/Badge.cpp engine/GpuDevice.cpp)
+target_link_libraries(FrameTest PRIVATE VelvetEngine gdiplus mfplat mfuuid d3d11 dxgi d3dcompiler ole32)

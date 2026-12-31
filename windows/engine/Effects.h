@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AnimatedFrame.h"
 #include "Background.h"
 #include "ColorLut.h"
 #include "Outline.h"
@@ -36,6 +37,7 @@ struct EffectSettings
     std::shared_ptr<const ColorLut> lut; // colour filter, or null
     std::shared_ptr<const BackgroundImage> background; // shown instead of the room, or null
     LightSettings light;
+    AnimatedFrame frame;                 // around the finished picture, under the overlay
     std::shared_ptr<const OverlayImage> overlay; // laid over the finished picture, or null
     bool badge = false;                  // show the "Velvet" badge in a corner
 };

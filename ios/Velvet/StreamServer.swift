@@ -10,11 +10,13 @@ import UIKit
 ///   type 2: face detections: UInt8 count, then count x (x, y, w, h) little-endian Float32,
 ///           normalized to the video frame, origin top-left
 ///   type 3: outline of the people in the next type 1 message, only while asked for (see PersonOutline)
+///   type 4: sound of the microphone, 48 kHz mono signed 16-bit little-endian, only while asked for;
+///           empty = the user didn't allow the microphone
 /// PC -> iPhone: 'K' requests a keyframe; 'F' + UInt16 BE width + UInt16 BE height + UInt8 fps
 /// selects the capture/stream format; 'Q' + 6 bytes sets the picture settings (see PictureSettings);
 /// 'B' + (0x80 | 0...100) sets the background blur, 0 = off; 'D' + (0x80 | 0...101) sets the focus,
 /// 0 = automatic, 1...101 = near...far; 'T' + 2 x (0x80 | 0...100) focuses once on that point (x, y in %);
-/// 'M' + (0x80 | 0...1) turns the outlines (type 3) off or on.
+/// 'M' + (0x80 | 0...1) turns the outlines (type 3) off or on; 'A' + (0x80 | 0...1) the microphone (type 4).
 final class StreamServer {
     static let port: NWEndpoint.Port = 5005
     static let serviceType = "_velvetcam._tcp"
@@ -32,6 +34,8 @@ final class StreamServer {
     var onBlurRequested: ((Int) -> Void)?
     /// Called on the server queue when the PC starts or stops needing the outline of the people.
     var onOutlineRequested: ((Bool) -> Void)?
+    /// Called on the server queue when the PC starts or stops using the microphone.
+    var onMicrophoneRequested: ((Bool) -> Void)?
     /// Called on the server queue with the manual focus, 0 (near)...100 (far); nil = automatic.
     var onFocusRequested: ((Int?) -> Void)?
     /// Called on the server queue with the point to focus on, 0...1 from the top left of the video frame.
@@ -44,6 +48,8 @@ final class StreamServer {
     private var inFlight = 0
     private var waitingForKeyFrame = true
     private let maxInFlight = 4
+    private var audioInFlight = 0
+    private let maxAudioInFlight = 10 // about 0.2 seconds
 
     func start() {
         queue.async { self.startListener() }
@@ -109,6 +115,7 @@ final class StreamServer {
         connection = newConnection
         commandBuffer.removeAll()
         inFlight = 0
+        audioInFlight = 0
         waitingForKeyFrame = true
 
         newConnection.stateUpdateHandler = { [weak self, weak newConnection] state in
@@ -184,6 +191,13 @@ final class StreamServer {
                 if value & 0x80 != 0, value & 0x7F <= 1 {
                     onOutlineRequested?(value & 0x7F == 1)
                 }
+            } else if first == UInt8(ascii: "A") {
+                guard commandBuffer.count >= 2 else { return }
+                let value = [UInt8](commandBuffer.prefix(2))[1]
+                commandBuffer.removeFirst(2)
+                if value & 0x80 != 0, value & 0x7F <= 1 {
+                    onMicrophoneRequested?(value & 0x7F == 1)
+                }
             } else if first == UInt8(ascii: "D") {
                 guard commandBuffer.count >= 2 else { return }
                 let value = [UInt8](commandBuffer.prefix(2))[1]
@@ -241,6 +255,19 @@ final class StreamServer {
         queue.async {
             guard let connection = self.connection, case .ready = connection.state else { return }
             connection.send(content: Self.message(type: 2, payload: payload), completion: .idempotent)
+        }
+    }
+
+    /// Thread-safe. Sound that can't go out in time is dropped, so the voice doesn't fall behind.
+    func send(audio: Data) {
+        queue.async {
+            guard let connection = self.connection, case .ready = connection.state,
+                  self.audioInFlight < self.maxAudioInFlight else { return }
+            self.audioInFlight += 1
+            connection.send(content: Self.message(type: 4, payload: audio), completion: .contentProcessed { [weak self, weak connection] _ in
+                guard let self, let connection, connection === self.connection else { return }
+                self.audioInFlight -= 1
+            })
         }
     }
 

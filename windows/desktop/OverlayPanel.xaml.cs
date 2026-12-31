@@ -26,6 +26,18 @@ public partial class OverlayPanel : UserControl
         ("Yellow", "#FFD60A"), ("Green", "#2E9E5B"), ("Blue", "#2F6FED"), ("Purple", "#8250DF"),
     };
 
+    // With the colour each one starts with.
+    private static readonly (AnimatedStyle Style, string Name, string Hex)[] Styles =
+    {
+        (AnimatedStyle.Hellfire, "Hellfire", "#FF5A0F"), (AnimatedStyle.Magma, "Magma", "#FF4A0A"), (AnimatedStyle.NeonTube, "Neon tube", "#FF2FC0"),
+        (AnimatedStyle.NeonWaves, "Neon waves", "#C02CFF"), (AnimatedStyle.Storm, "Storm", "#3C8CFF"), (AnimatedStyle.BlackSmoke, "Black smoke", "#C9CED6"),
+        (AnimatedStyle.Cyber, "Cyber", "#FFD60A"), (AnimatedStyle.Galaxy, "Galaxy", "#A03CFF"), (AnimatedStyle.RedOps, "Red ops", "#FF1A24"),
+        (AnimatedStyle.Toxic, "Toxic", "#2DFF4E"),
+    };
+
+    internal static string NameOf(AnimatedStyle style) => Styles.First(s => s.Style == style).Name;
+    private static string ColorOf(AnimatedStyle style) => Styles.First(s => s.Style == style).Hex;
+
     private AppController _controller = null!;
     private OverlayCanvas _canvas = null!;
     private OverlayItem? _selected;
@@ -37,6 +49,7 @@ public partial class OverlayPanel : UserControl
     public OverlayPanel()
     {
         InitializeComponent();
+        StyleCombo.ItemsSource = Styles.Select(s => s.Name).ToList();
         AddSwatches(ColorSwatches, "Text colour", hex => _selected!.Color = hex);
         AddSwatches(AccentSwatches, "Colour", hex => _selected!.Accent = hex);
     }
@@ -146,10 +159,14 @@ public partial class OverlayPanel : UserControl
         AutomationProperties.SetName(CoverButton, shown ? "I'm back, show my picture" : "Be right back, cover my picture");
 
         int index = _selected == null ? -1 : Items.IndexOf(_selected);
-        ForwardButton.IsEnabled = index >= 0 && index < Items.Count - 1;
-        BackButton.IsEnabled = index > 0;
-        DuplicateButton.IsEnabled = HasRoom;
+        ForwardButton.IsEnabled = CanMove(index, index + 1);
+        BackButton.IsEnabled = CanMove(index, index - 1);
+        DuplicateButton.IsEnabled = HasRoom && _selected?.Kind != OverlayKind.Animated;
     }
+
+    /// <summary>An animated frame stays behind everything else.</summary>
+    private bool CanMove(int index, int target) => index >= 0 && target >= 0 && index < Items.Count && target < Items.Count
+        && Items[index].Kind != OverlayKind.Animated && Items[target].Kind != OverlayKind.Animated;
 
     // ----- Adding, moving, deleting ------------------------------------------------------------------
 
@@ -162,6 +179,7 @@ public partial class OverlayPanel : UserControl
         Entry("Clock", SymbolRegular.Clock24, "The time of day", () => Add(OverlayKind.Clock));
         Entry("Countdown", SymbolRegular.Timer24, "Counts down up to 60 minutes", () => Add(OverlayKind.Timer));
         Entry("Frame", SymbolRegular.BorderOutside24, "A border around your picture", () => Add(OverlayKind.Frame));
+        Entry("Animated frame", SymbolRegular.Fire24, "Fire, neon, lightning and more, moving around your picture", AddAnimated);
         Entry("Be right back", SymbolRegular.DrinkCoffee24, "Covers your whole picture straight away", () => Add(OverlayKind.Cover));
         menu.IsOpen = true;
 
@@ -173,6 +191,20 @@ public partial class OverlayPanel : UserControl
         }
     }
 
+    /// <summary>There is only one, so if it exists, it is shown and selected instead.</summary>
+    private void AddAnimated()
+    {
+        if (Items.Find(i => i.Kind == OverlayKind.Animated) is not { } item)
+        {
+            Add(OverlayKind.Animated);
+            return;
+        }
+        item.Visible = true;
+        Select(item);
+        Changed();
+        Editor.BringIntoView();
+    }
+
     private void Add(OverlayKind kind)
     {
         if (!HasRoom) return;
@@ -180,7 +212,7 @@ public partial class OverlayPanel : UserControl
         if (!item.FillsPicture) Place(item);
         Insert(item);
         // Someone who adds text wants to type it.
-        if (TextGroup.Visibility == Visibility.Visible)
+        if (kind != OverlayKind.Animated && TextGroup.Visibility == Visibility.Visible)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
@@ -198,6 +230,7 @@ public partial class OverlayPanel : UserControl
         OverlayKind.Clock => new OverlayItem { Kind = kind, Size = 8, Box = true, Accent = DarkBox },
         OverlayKind.Timer => new OverlayItem { Kind = kind, Size = 10, Box = true, Accent = DarkBox },
         OverlayKind.Cover => new OverlayItem { Kind = kind, Text = "Be right back", Detail = "Just a moment" },
+        OverlayKind.Animated => new OverlayItem { Kind = kind, Accent = ColorOf(AnimatedStyle.Hellfire) },
         _ => new OverlayItem { Kind = kind },
     };
 
@@ -228,7 +261,7 @@ public partial class OverlayPanel : UserControl
     /// A countdown goes in front of it, because the two are useful together.</summary>
     private void Insert(OverlayItem item)
     {
-        int index = Items.Count;
+        int index = item.Kind == OverlayKind.Animated ? 0 : Items.Count;
         if (item.Kind is not (OverlayKind.Cover or OverlayKind.Timer) && !CoverShown)
         {
             while (index > 0 && Items[index - 1].Kind == OverlayKind.Cover) index--;
@@ -353,14 +386,14 @@ public partial class OverlayPanel : UserControl
     private void MoveSelected(int by)
     {
         int index = _selected == null ? -1 : Items.IndexOf(_selected), target = index + by;
-        if (index < 0 || target < 0 || target >= Items.Count) return;
+        if (!CanMove(index, target)) return;
         (Items[index], Items[target]) = (Items[target], Items[index]);
         ListChanged();
     }
 
     private void OnDuplicateClick(object sender, RoutedEventArgs e)
     {
-        if (_selected == null || !HasRoom) return;
+        if (_selected is null or { Kind: OverlayKind.Animated } || !HasRoom) return;
         OverlayItem copy = _selected.Clone();
         copy.Id = Guid.NewGuid().ToString("N");
         // A little to the side, towards the middle, so both can be seen.
@@ -401,16 +434,18 @@ public partial class OverlayPanel : UserControl
         OverlayKind kind = item.Kind;
         bool boxed = kind is OverlayKind.Text or OverlayKind.Clock or OverlayKind.Timer;
         ReplaceButton.Visibility = Show(kind == OverlayKind.Picture);
-        TextGroup.Visibility = Show(kind is OverlayKind.Text or OverlayKind.NameTag or OverlayKind.Cover);
+        StyleGroup.Visibility = MotionGroup.Visibility = Show(kind == OverlayKind.Animated);
+        TextGroup.Visibility = Show(kind is OverlayKind.Text or OverlayKind.NameTag or OverlayKind.Cover or OverlayKind.Animated);
         DetailGroup.Visibility = Show(kind is OverlayKind.NameTag or OverlayKind.Cover);
         TimerGroup.Visibility = Show(kind == OverlayKind.Timer);
         ColorGroup.Visibility = Show(kind is not (OverlayKind.Picture or OverlayKind.Frame));
         BoxGroup.Visibility = Show(boxed);
         AccentGroup.Visibility = Show(kind != OverlayKind.Picture && (!boxed || item.Box));
         PlaceGroup.Visibility = PlaceHint.Visibility = Show(!item.FillsPicture);
-        OpacityGroup.Visibility = Show(kind != OverlayKind.Cover); // it's there to hide the picture
+        OpacityGroup.Visibility = Show(kind is not (OverlayKind.Cover or OverlayKind.Animated)); // a cover is there to hide the picture
 
-        TextLabel.Text = kind == OverlayKind.NameTag ? "Name" : "Text";
+        TextLabel.Text = kind is OverlayKind.NameTag or OverlayKind.Animated ? "Name" : "Text";
+        TextInput.PlaceholderText = kind == OverlayKind.Animated ? "Optional" : "";
         AutomationProperties.SetName(TextInput, TextLabel.Text);
         TextInput.AcceptsReturn = kind == OverlayKind.Text;
         TextInput.TextWrapping = kind == OverlayKind.Text ? TextWrapping.Wrap : TextWrapping.NoWrap;
@@ -419,6 +454,7 @@ public partial class OverlayPanel : UserControl
         {
             OverlayKind.NameTag => "Bar colour",
             OverlayKind.Frame => "Frame colour",
+            OverlayKind.Animated => "Frame colour",
             OverlayKind.Cover => "Background colour",
             _ => "Box colour",
         };
@@ -434,6 +470,7 @@ public partial class OverlayPanel : UserControl
         ColorInput.Text = item.Color;
         AccentInput.Text = item.Accent;
         BoxSwitch.IsChecked = item.Box;
+        StyleCombo.SelectedItem = NameOf(item.Style);
         _loading = false;
         LoadValues();
 
@@ -449,6 +486,9 @@ public partial class OverlayPanel : UserControl
         SizeSlider.Value = item.Size;
         RotationSlider.Value = item.Rotation;
         OpacitySlider.Value = item.Opacity;
+        GlowSlider.Value = item.Glow;
+        SpeedSlider.Value = item.Speed;
+        BorderSlider.Value = item.Border;
         _loading = false;
         UpdateLabels();
     }
@@ -460,6 +500,9 @@ public partial class OverlayPanel : UserControl
         SizeValue.Text = $"{item.Size:0} %";
         RotationValue.Text = $"{item.Rotation:0}°";
         OpacityValue.Text = $"{item.Opacity} %";
+        GlowValue.Text = $"{item.Glow} %";
+        SpeedValue.Text = $"{item.Speed} %";
+        BorderValue.Text = $"{item.Border} %";
         MarkSwatch(ColorSwatches, item.Color);
         MarkSwatch(AccentSwatches, item.Accent);
         if (item.Kind == OverlayKind.Timer) UpdateTimer();
@@ -480,11 +523,31 @@ public partial class OverlayPanel : UserControl
         if (sender == MinutesSlider) _selected.Minutes = (int)Math.Round(MinutesSlider.Value);
         else if (sender == SizeSlider) _selected.Size = Math.Round(SizeSlider.Value, 1);
         else if (sender == OpacitySlider) _selected.Opacity = (int)Math.Round(OpacitySlider.Value);
+        else if (sender == GlowSlider) _selected.Glow = (int)Math.Round(GlowSlider.Value);
+        else if (sender == SpeedSlider) _selected.Speed = (int)Math.Round(SpeedSlider.Value);
+        else if (sender == BorderSlider) _selected.Border = (int)Math.Round(BorderSlider.Value);
         else if (sender == RotationSlider)
         {
             double angle = Math.Round(RotationSlider.Value);
             // Straight is hard to hit with the mouse; the arrow keys still reach every degree.
             _selected.Rotation = RotationSlider.IsMouseCaptureWithin && Math.Abs(angle) < 5 ? 0 : angle;
+        }
+        UpdateLabels();
+        Changed();
+    }
+
+    /// <summary>Every style has a colour that suits it. One the user chose stays.</summary>
+    private void OnStyleSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || _selected == null || StyleCombo.SelectedIndex < 0) return;
+        bool ownColor = !string.Equals(_selected.Accent, ColorOf(_selected.Style), StringComparison.OrdinalIgnoreCase);
+        _selected.Style = Styles[StyleCombo.SelectedIndex].Style;
+        if (!ownColor)
+        {
+            _selected.Accent = ColorOf(_selected.Style);
+            _loading = true;
+            AccentInput.Text = _selected.Accent;
+            _loading = false;
         }
         UpdateLabels();
         Changed();
@@ -629,6 +692,7 @@ internal sealed class OverlayRow : INotifyPropertyChanged
         OverlayKind.NameTag => "Name tag",
         OverlayKind.Timer => "Countdown",
         OverlayKind.Cover => "Be right back",
+        OverlayKind.Animated => "Animated frame",
         _ => Item.Kind.ToString(),
     };
 
@@ -636,7 +700,12 @@ internal sealed class OverlayRow : INotifyPropertyChanged
     {
         get
         {
-            string own = Item.Kind == OverlayKind.Picture ? System.IO.Path.GetFileNameWithoutExtension(Item.File) : Item.Text;
+            string own = Item.Kind switch
+            {
+                OverlayKind.Picture => System.IO.Path.GetFileNameWithoutExtension(Item.File),
+                OverlayKind.Animated => OverlayPanel.NameOf(Item.Style),
+                _ => Item.Text,
+            };
             own = string.Join(" ", own.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             return own.Length > 0 ? own : KindName;
         }
@@ -650,6 +719,7 @@ internal sealed class OverlayRow : INotifyPropertyChanged
         OverlayKind.Clock => SymbolRegular.Clock24,
         OverlayKind.Timer => SymbolRegular.Timer24,
         OverlayKind.Frame => SymbolRegular.BorderOutside24,
+        OverlayKind.Animated => SymbolRegular.Fire24,
         _ => SymbolRegular.DrinkCoffee24,
     };
 

@@ -13,6 +13,7 @@ final class CameraController: NSObject, ObservableObject {
     @Published private(set) var isBlurring = false
     /// The PC uses the outline of the people, for a background or the studio light.
     @Published private(set) var usesStudio = false
+    @Published private(set) var usesMicrophone = false
     @Published private(set) var isHot = false
     @Published private(set) var cameraDenied = false
 
@@ -28,6 +29,13 @@ final class CameraController: NSObject, ObservableObject {
     private let sessionQueue = DispatchQueue(label: "camera.session")
     private let videoQueue = DispatchQueue(label: "camera.video")
     private let videoOutput = AVCaptureVideoDataOutput()
+    private let audioQueue = DispatchQueue(label: "camera.audio")
+    private let audioOutput = AVCaptureAudioDataOutput()
+    private let microphoneFormat = MicrophoneFormat()
+    /// In the session only while the PC uses the microphone. Only used on the session queue.
+    private var audioInput: AVCaptureDeviceInput?
+    /// The PC asked for the microphone. Only used on the session queue.
+    private var microphoneWanted = false
     private let encoder = H264Encoder(fps: 30)
     private let faceDetector = FaceDetector()
     private let server = StreamServer()
@@ -91,6 +99,9 @@ final class CameraController: NSObject, ObservableObject {
             self.clientLock.unlock()
             DispatchQueue.main.async { self.usesStudio = wanted }
         }
+        server.onMicrophoneRequested = { [weak self] wanted in
+            self?.setMicrophone(wanted)
+        }
         server.onFocusRequested = { [weak self] distance in
             self?.setFocus(distance: distance)
         }
@@ -111,6 +122,7 @@ final class CameraController: NSObject, ObservableObject {
             self.backgroundKnown = false
             self.connectedAt = Date()
             self.clientLock.unlock()
+            self.setMicrophone(false) // the PC asks again on every connection
             DispatchQueue.main.async {
                 self.isStreaming = connected
                 self.usesStudio = false
@@ -145,6 +157,9 @@ final class CameraController: NSObject, ObservableObject {
             self.sessionQueue.async {
                 if !self.configured {
                     self.configureSession()
+                    if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+                        self.applyMicrophone() // the PC may have asked already
+                    }
                 }
                 if !self.session.isRunning {
                     self.session.startRunning()
@@ -207,6 +222,53 @@ final class CameraController: NSObject, ObservableObject {
             self.applyPicture(to: device)
             self.encoder.requestKeyFrame()
         }
+    }
+
+    /// Starts or stops recording. iOS asks the user the first time.
+    private func setMicrophone(_ wanted: Bool) {
+        sessionQueue.async {
+            self.microphoneWanted = wanted
+            guard wanted else {
+                self.applyMicrophone()
+                return
+            }
+            AVCaptureDevice.requestAccess(for: .audio) { granted in
+                self.sessionQueue.async {
+                    guard self.microphoneWanted else { return } // the PC changed its mind meanwhile
+                    if granted {
+                        self.applyMicrophone()
+                    } else {
+                        self.microphoneWanted = false
+                        self.server.send(audio: Data())
+                    }
+                }
+            }
+        }
+    }
+
+    /// Adds the microphone to the session, or takes it out. Must be called on the session queue.
+    private func applyMicrophone() {
+        guard configured, microphoneWanted != (audioInput != nil) else { return }
+        session.beginConfiguration()
+        if microphoneWanted {
+            if let device = AVCaptureDevice.default(for: .audio), let input = try? AVCaptureDeviceInput(device: device),
+               session.canAddInput(input) {
+                session.addInput(input)
+                audioInput = input
+                audioOutput.setSampleBufferDelegate(self, queue: audioQueue)
+                if session.canAddOutput(audioOutput) {
+                    session.addOutput(audioOutput)
+                }
+            }
+        } else if let input = audioInput {
+            if session.outputs.contains(audioOutput) { session.removeOutput(audioOutput) }
+            session.removeInput(input)
+            audioInput = nil
+        }
+        session.commitConfiguration()
+        encoder.requestKeyFrame()
+        let used = audioInput != nil
+        DispatchQueue.main.async { self.usesMicrophone = used }
     }
 
     /// Applies the picture settings chosen on the PC.
@@ -368,7 +430,7 @@ final class CameraController: NSObject, ObservableObject {
               let input = try? AVCaptureDeviceInput(device: device) else {
             return false
         }
-        for existing in session.inputs {
+        for existing in session.inputs where existing !== audioInput {
             session.removeInput(existing)
         }
         // Reset to a preset every camera supports so the new input can always be added.
@@ -445,8 +507,12 @@ final class CameraController: NSObject, ObservableObject {
     }
 }
 
-extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
+extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if output === audioOutput {
+            if let sound = microphoneFormat.convert(sampleBuffer) { server.send(audio: sound) }
+            return
+        }
         clientLock.lock()
         let shouldEncode = clientConnected && (backgroundKnown || Date().timeIntervalSince(connectedAt) > 1)
         let blur = blurStrength

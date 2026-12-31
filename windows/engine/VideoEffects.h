@@ -6,13 +6,14 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <functional>
+#include <future>
 
 class GpuDevice;
 
 // GPU pass that turns a decoded NV12 frame into the virtual camera's NV12 output (format chosen by the
 // user): framing crop + scaling, letterboxing, mirror/rotate and face retouching (skin smoothing on
 // luma, redness reduction on chroma), another background behind the people and colour grading with a 3D table,
-// and the app's overlay on top, all in two pixel-shader passes.
+// and the app's overlay on top, all in two pixel-shader passes. A moving frame gets a pass of its own first.
 class VideoEffects
 {
 public:
@@ -23,6 +24,8 @@ public:
     // Changes the output size (call from the processing thread).
     HRESULT SetOutputSize(UINT width, UINT height);
     bool IsReady() const { return m_ready; }
+    // The moving frame is still being prepared; pictures don't show it yet.
+    bool IsFrameLoading() const { return m_frameCompiling.valid(); }
     HRESULT Process(const DecodedFrame& frame, const FrameParams& params, const OutputCallback& onOutput);
 
 private:
@@ -35,6 +38,8 @@ private:
     HRESULT UploadShape(const Outline& outline);
     // If it fails, it tries again with the next frame.
     HRESULT EnsureOverlay(const OverlayImage* image);
+    // Draws the moving frame into m_frameView. If that fails, the picture is shown without it.
+    bool DrawFrame(const AnimatedFrame& frame);
     HRESULT EnsureLut(const std::shared_ptr<const ColorLut>& lut);
 
     GpuDevice* m_gpu = nullptr;
@@ -72,6 +77,15 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_overlayTexture;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_overlayUpload; // staging, same size
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_overlayView;
+
+    int m_frameStyle = 0; // the style m_framePixels was made for, also when that failed; 0 = none
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_framePixels;
+    std::future<Microsoft::WRL::ComPtr<ID3D11PixelShader>> m_frameCompiling;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_frameConstants;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_frameTexture; // premultiplied alpha, at most 1080 rows
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_frameTarget;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_frameView;
+    UINT m_frameW = 0, m_frameH = 0;
 
     UINT m_badgeFor = 0; // output height m_badgeView was drawn for
     UINT m_badgeW = 0, m_badgeH = 0;

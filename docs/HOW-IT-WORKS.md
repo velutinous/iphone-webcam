@@ -21,7 +21,7 @@ It has two parts:
 | Quality | Standard, High or Maximum data rate |
 | Background | Blurred, or replaced by a built-in scene or your own picture, in every app |
 | Studio light | Brightens the people from the side you choose, not the room |
-| Overlays | Pictures, GIFs, text, name tag, clock, countdown, frame, and a "Be right back" cover |
+| Overlays | Pictures, GIFs, text, name tag, clock, countdown, frame, animated frame, and a "Be right back" cover |
 | Colour | 10 built-in filters, your own `.cube` colour grading files (LUTs), strength, contrast, saturation, vignette |
 | Framing | Follows your face, or zooms in on it once |
 | Retouch | Less redness, smoother skin, only on the face |
@@ -36,10 +36,10 @@ It has two parts:
 4. **The frame is compressed** to H.264 by the iPhone's video chip (VideoToolbox).
 5. **It travels to the PC** over one TCP connection. Over Wi-Fi the PC finds the phone by itself (Bonjour). Over the cable it goes through *usbmux*, the service iTunes installs to talk to iPhones.
 6. **The PC decompresses it** on the graphics card (Media Foundation, Direct3D 11).
-7. **Effects are applied** on the graphics card in one pass: crop for framing, retouch, the new background and the light, then colour, then overlays, then the badge. If the outline of the people is missing, a new background covers the whole picture. If the graphics card fails, overlays are drawn without it, so "Be right back" keeps hiding you. The frame stays on the graphics card until the end, which keeps it fast.
+7. **Effects are applied** on the graphics card in one pass: crop for framing, retouch, the new background and the light, then colour, then the animated frame, then the other overlays, then the badge. An animated frame is drawn just before that, in a small pass of its own, at 1080p at most. If the outline of the people is missing, a new background covers the whole picture. If the graphics card fails, overlays are drawn without it, so "Be right back" keeps hiding you. The frame stays on the graphics card until the end, which keeps it fast.
 8. **It's handed to a virtual camera** through shared memory. Windows 11 loads that camera into its own camera service, so Discord, Zoom, Teams, OBS and browsers see it like any webcam.
 
-On a Snapdragon X Elite laptop, step 7 takes about 4 ms for a simple 4K frame, of which a colour filter is about 0.2 ms. With background, light, retouch, colour and an overlay all on, it's about 16 ms, and more while other programs use the graphics card. At 30 fps there are 33 ms available.
+On a Snapdragon X Elite laptop, step 7 takes about 4 ms for a simple 4K frame, of which a colour filter is about 0.2 ms. With background, light, retouch, colour and an overlay all on, it's about 16 ms, and more while other programs use the graphics card. An animated frame adds about 1 to 5 ms, depending on the style. At 30 fps there are 33 ms available.
 
 ## How colour grading works
 
@@ -74,7 +74,7 @@ Velvet is based on [iphone-webcam by liamniou](https://github.com/liamniou/iphon
 - **The Windows installer isn't signed**, so Windows shows a warning. A certificate costs money.
 - **Windows 11 only.** Windows 10 has no virtual camera feature like this.
 - **The cable needs iTunes** running on the PC.
-- **No sound.** Velvet only sends the picture.
+- **The microphone needs VB-CABLE.** Windows doesn't let an ordinary app add a microphone, so Velvet plays the sound into that separate program.
 - **8-bit colour**, so no HDR or Log video. LUTs made for Log footage look too strong.
 - **The iPhone must stay open** on Velvet, and gets warm in long 4K sessions.
 - **One phone at a time.**
@@ -83,7 +83,6 @@ Velvet is based on [iphone-webcam by liamniou](https://github.com/liamniou/iphon
 ## Ideas being considered
 
 - Make the iPhone install and the weekly renewal much easier
-- Use the iPhone's microphone
 - Eye contact correction
 - 10-bit colour and HEVC for better quality at the same data rate
 - Several iPhones as several cameras

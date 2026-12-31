@@ -20,6 +20,16 @@ internal enum OverlayKind
     Frame,
     /// <summary>Covers the whole picture, e.g. "Be right back".</summary>
     Cover,
+    /// <summary>A moving frame around the whole picture, with room for a name (<see cref="OverlayItem.Text"/>). The engine draws it,
+    /// under all other items, and there is only one.</summary>
+    Animated,
+}
+
+/// <summary>The looks of an animated frame. The numbers are the engine's.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AnimatedStyle>))]
+internal enum AnimatedStyle
+{
+    Hellfire = 1, Magma, NeonTube, NeonWaves, Storm, BlackSmoke, Cyber, Galaxy, RedOps, Toxic,
 }
 
 /// <summary>Something shown on top of the camera picture, in every app. Later items are in front.</summary>
@@ -56,8 +66,17 @@ internal sealed class OverlayItem
     /// <summary>When a running timer reaches zero; null while it waits to be started.</summary>
     public DateTime? EndsAtUtc { get; set; }
 
+    // Only for an animated frame; its colour is Accent.
+    public AnimatedStyle Style { get; set; } = AnimatedStyle.Hellfire;
+    /// <summary>20..150 %: how bright it glows.</summary>
+    public int Glow { get; set; } = 100;
+    /// <summary>10..300 %.</summary>
+    public int Speed { get; set; } = 100;
+    /// <summary>50..150 %: how wide the border is.</summary>
+    public int Border { get; set; } = 100;
+
     [JsonIgnore]
-    public bool FillsPicture => Kind is OverlayKind.Frame or OverlayKind.Cover;
+    public bool FillsPicture => Kind is OverlayKind.Frame or OverlayKind.Cover or OverlayKind.Animated;
 
     public OverlayItem Clone() => (OverlayItem)MemberwiseClone();
 }

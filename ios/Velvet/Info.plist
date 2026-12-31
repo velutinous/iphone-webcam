@@ -26,6 +26,8 @@
 	<string>The camera image is streamed to your PC so it can be used as a webcam.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Your PC connects to this iPhone over Wi-Fi or a USB cable to receive the video.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>The sound is sent to your PC so it can be used as a microphone, only while you turn that on in Velvet on your PC.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_velvetcam._tcp</string>

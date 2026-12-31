@@ -35,6 +35,8 @@ namespace
     bool g_loseOutline = false; // now and then fail to make an outline
     bool g_wantOutline = false; // the PC asked for outlines
     bool g_blurred = false;     // the PC asked for blur: the pattern becomes plain grey
+    bool g_wantMic = false;     // the PC asked for the microphone
+    bool g_allowMic = true;     // send a tone when asked; false: say that the microphone isn't allowed
     bool g_followFormat = true; // obey format commands from the PC like the iPhone app
     constexpr uint16_t Port = 5005;
 
@@ -182,6 +184,22 @@ namespace
         return SendAll(s, header, sizeof(header)) && SendAll(s, payload, sizeof(payload));
     }
 
+    // Message type 4: a 440 Hz tone up to the given time, 48 kHz mono 16-bit, like the iPhone's microphone.
+    bool SendTone(SOCKET s, uint64_t& sent, uint64_t until)
+    {
+        std::vector<uint8_t> message(5);
+        message[4] = 4;
+        for (; sent < until; ++sent)
+        {
+            auto sample = static_cast<int16_t>(8000 * std::sin(2 * 3.14159265358979 * 440 * static_cast<double>(sent % 48000) / 48000));
+            message.push_back(static_cast<uint8_t>(sample & 255));
+            message.push_back(static_cast<uint8_t>((sample >> 8) & 255));
+        }
+        uint32_t length = static_cast<uint32_t>(message.size() - 4);
+        for (int i = 0; i < 4; ++i) message[i] = static_cast<uint8_t>(length >> (24 - 8 * i));
+        return SendAll(s, message.data(), message.size());
+    }
+
     // Message type 3, see ios/Velvet/PersonOutline.swift. Goes out right before the frame's video.
     bool SendOutline(SOCKET s, uint32_t frame, bool blurred)
     {
@@ -280,7 +298,9 @@ namespace
     void Stream(SOCKET client)
     {
         std::vector<uint8_t> commands;
-        g_wantOutline = g_blurred = false;
+        g_wantOutline = g_blurred = g_wantMic = false;
+        uint64_t toneSent = 0;
+        ULONGLONG toneStart = 0;
         for (bool restart = true; restart;)
         {
             restart = false;
@@ -330,6 +350,17 @@ namespace
                             restart = true;
                         }
                     }
+                    else if (commands[0] == 'A')
+                    {
+                        if (commands.size() < 2) break;
+                        g_wantMic = commands[1] == 0x81;
+                        commands.erase(commands.begin(), commands.begin() + 2);
+                        printf("Microphone %s\n", g_wantMic ? "on" : "off");
+                        toneStart = GetTickCount64();
+                        toneSent = 0;
+                        const uint8_t notAllowed[5] = { 0, 0, 0, 1, 4 };
+                        if (g_wantMic && !g_allowMic && !SendAll(client, notAllowed, sizeof(notAllowed))) return;
+                    }
                     else if (commands[0] == 'B' || commands[0] == 'M')
                     {
                         if (commands.size() < 2) break;
@@ -356,6 +387,12 @@ namespace
                         codecApi->SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &value);
                     }
                     printf("Keyframe requested by receiver\n");
+                }
+
+                if (g_wantMic && g_allowMic)
+                {
+                    const uint64_t until = (GetTickCount64() - toneStart) * 48;
+                    if (until > toneSent && !SendTone(client, toneSent, until)) return;
                 }
 
                 FillPattern(nv12, frame);
@@ -411,11 +448,13 @@ int wmain(int argc, wchar_t** argv)
         else if (wcscmp(argv[i], L"--jump-face") == 0) g_jumpFace = true;
         else if (wcscmp(argv[i], L"--no-outline") == 0) g_knowsOutline = false;
         else if (wcscmp(argv[i], L"--lose-outline") == 0) g_loseOutline = true;
+        else if (wcscmp(argv[i], L"--no-mic") == 0) g_allowMic = false;
         else
         {
             printf("Usage: FakePhone.exe [--width N] [--height N] [--fps N] [--fixed-format (ignore format requests, like old iPhone apps)]\n"
                    "                     [--face-size 0.05-0.6] [--still-face] [--no-faces (don't send face metadata)] [--no-face (plain pattern)]\n"
-                   "                     [--jump-face (new place on every frame)] [--no-outline (like old iPhone apps)] [--lose-outline (now and then)]\n");
+                   "                     [--jump-face (new place on every frame)] [--no-outline (like old iPhone apps)] [--lose-outline (now and then)]\n"
+                   "                     [--no-mic (microphone not allowed)]\n");
             return 1;
         }
     }
