@@ -1,13 +1,13 @@
-## What's new in 2.3.0
+## What's new in 2.4.0
 
-- **Overlays:** put photos, logos, GIFs, text, a name tag, a clock, a countdown, a frame or an animated frame on your picture. Drag them on the preview to place them.
-- **Be right back:** cover your picture with one click, and come back with another. Your microphone stays on.
-- **Backgrounds:** replace your room with a built-in scene or your own picture, or keep the blur.
-- **Studio light:** brighten yourself from the side you choose, without lighting up the room.
+- **Animated frames:** put fire, neon, lightning, smoke or one of six other moving frames around your picture. Choose the colour, brightness, speed and width, and add your name if you like. Find them under **Overlays → Add → Animated frame**.
+- **Use your iPhone's microphone** in Discord and other apps. It's off until you turn it on, and needs the free program [VB-CABLE](https://vb-audio.com/Cable/). [How to set it up](https://github.com/velutinous/iphone-webcam/blob/main/docs/GUIDE.md#use-your-iphones-microphone)
 
-All of it works in every video app, runs on your iPhone and PC only, and is free.
+All of it runs on your iPhone and PC only, and is free.
 
-**Updating?** Install the new version on **both** the PC and the iPhone. Backgrounds and studio light need them to match.
+**Updating?** The animated frames only need the new version on the PC. For the microphone, install it on **both** the PC and the iPhone.
+
+**Installing on an iPhone?** We now recommend a separate, free Apple ID for it, not your main one. [Here's why](https://github.com/velutinous/iphone-webcam/blob/main/docs/GUIDE.md#make-a-separate-apple-id)
 
 ## Downloads
 
