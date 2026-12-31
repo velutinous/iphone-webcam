@@ -19,7 +19,7 @@ Velvet turns your iPhone into a webcam for Windows. It's free and open source. T
 
 - A PC with **Windows 11**. Windows 10 doesn't have the camera feature Velvet uses.
 - An **iPhone** with iOS 16 or later.
-- A free **Apple ID**, to put the app on your iPhone.
+- A **separate, free Apple ID**, to put the app on your iPhone. Don't use the one with your iCloud, photos and purchases; [here's why](#make-a-separate-apple-id).
 - The **USB cable** that fits your iPhone. You need it once for installing; after that Wi-Fi works too.
 - Two free programs on the PC: **iTunes**, so the PC can talk to the iPhone, and **[iloader](https://iloader.app)**, which puts Velvet on the iPhone. The steps below show where to get them.
 
@@ -38,7 +38,13 @@ Setting up takes most people 15 to 20 minutes, almost all of it for the iPhone p
 
 ## 2. Install Velvet on your iPhone
 
-Velvet isn't in the App Store. Instead, you put it on the iPhone from your PC with **iloader**, a free, open-source program that installs iPhone apps using your own Apple ID. You don't need a Mac and you don't need to jailbreak anything.
+Velvet isn't in the App Store. Instead, you put it on the iPhone from your PC with **iloader**, a free, open-source program that installs iPhone apps using a free Apple ID. You don't need a Mac and you don't need to jailbreak anything.
+
+### Make a separate Apple ID
+
+iloader has to sign in to Apple. We recommend a second, free Apple ID that you use only for this. Apple sometimes locks an account when a sign-in looks unusual, and this way your iCloud, photos and purchases aren't at stake.
+
+Make one at [account.apple.com](https://account.apple.com) with an email address that isn't used for an Apple ID yet. **Stay signed in to iCloud on your iPhone with your normal Apple ID.** The new one is only for iloader.
 
 ### Get everything ready
 
@@ -49,8 +55,8 @@ Velvet isn't in the App Store. Instead, you put it on the iPhone from your PC wi
 ### Put Velvet on the iPhone
 
 4. Plug the iPhone into the PC with the cable and unlock it. Tap **Trust** and enter your passcode if it asks.
-5. Open **iloader** and sign in with your Apple ID. Apple sends a 6-digit code to your devices; type it into iloader.
-   *Not comfortable using your main Apple ID in someone else's program? Make a second free one just for this. It works the same.*
+5. Open **iloader** and sign in with your **separate Apple ID**. Apple sends a 6-digit code, usually as a text message; type it into iloader.
+   *If the sign-in fails, don't keep trying. Check the password on Apple's own site first.*
 6. Under **iDevice**, select your iPhone. If it isn't there, click **Refresh Devices**.
 7. Click **Import IPA** and choose the Velvet file. Keep the iPhone plugged in and unlocked until iloader says it's done. Velvet is now on your Home Screen, but it won't open yet.
 
@@ -58,7 +64,7 @@ Velvet isn't in the App Store. Instead, you put it on the iPhone from your PC wi
 
 You only do this the first time.
 
-8. On the iPhone, open **Settings → General → VPN & Device Management**, tap your Apple ID and tap **Trust**.
+8. On the iPhone, open **Settings → General → VPN & Device Management**, tap the Apple ID you used in iloader and tap **Trust**.
 9. Open **Settings → Privacy & Security → Developer Mode**, turn it on and restart. After the restart, unlock the iPhone and confirm. *This switch only appears after step 7.*
 10. Open **Velvet**. Allow **Camera** and **Local Network** when it asks; it needs both.
 
@@ -72,6 +78,7 @@ Apple only lets apps installed with a free Apple ID run for 7 days. After that V
 |---|---|
 | No devices found | Unlock the iPhone, use the cable and check that iTunes can see it. Then click **Refresh Devices**. |
 | Sign-in fails | Check the password on Apple's own site. Accounts protected by a physical security key don't work; use a second Apple ID. |
+| Apple says the account is locked | Stop signing in with iloader. Follow the message on your iPhone, or go to [iforgot.apple.com](https://iforgot.apple.com). [Apple explains the steps](https://support.apple.com/en-us/102640). |
 | An error that mentions *anisette* | In iloader's settings, choose a different anisette server and try again. |
 | Too many apps | A free Apple ID allows 3 of these apps on an iPhone. Delete one you don't use. |
 | Something else | iloader often suggests a fix under the error. If not, email us the text of the error, without your Apple ID or password. |

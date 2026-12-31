@@ -40,7 +40,7 @@ Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), wh
 - **Windows 11** (x64 or ARM64). The virtual camera API doesn't exist on Windows 10.
 - **iPhone** with iOS 16 or later. 4K needs an iPhone 6s or newer (back camera) / iPhone 11 or newer (front camera), 60 fps an iPhone 6s or newer; if the camera can't do the chosen format, the iPhone sends the closest one it supports.
 - PC and iPhone on the **same Wi-Fi network** (5 GHz recommended; the PC may be on Ethernet), or a [USB cable](#use-a-usb-cable).
-- A free **Apple ID** to install the iPhone app.
+- A **separate, free Apple ID** to install the iPhone app. We recommend not using your main one.
 
 ## Install on Windows
 
@@ -67,15 +67,17 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1   # removes it again
 
 ## Install on iPhone
 
-Apple only allows App Store apps to be installed freely, so the app is *sideloaded*: you sign it with your own Apple ID.
+Apple only allows App Store apps to be installed freely, so the app is *sideloaded*: you sign it with an Apple ID.
 With a free Apple ID the installation is valid for **7 days**; after that, simply sideload it again (your settings stay).
+
+> **Use a separate, free Apple ID for this, not your main one.** The install tool has to sign in to Apple, and Apple sometimes locks an account when a sign-in looks unusual. Stay signed in to iCloud on the iPhone with your normal Apple ID. [How to make one](docs/GUIDE.md#make-a-separate-apple-id)
 
 ### The easiest way: iloader (no Mac needed)
 
 1. On your PC, install **iTunes** and [**iloader**](https://iloader.app), which is free and open source. Download iloader only from its own site or GitHub page.
 2. Download `Velvet-<version>-unsigned.ipa` from the [latest release](https://github.com/velutinous/iphone-webcam/releases/latest).
 3. Plug in the iPhone, unlock it and tap **Trust**.
-4. In iloader, sign in with your Apple ID, select your iPhone, click **Import IPA** and choose the Velvet file.
+4. In iloader, sign in with your separate Apple ID, select your iPhone, click **Import IPA** and choose the Velvet file.
 5. On the iPhone, trust your Apple ID in *Settings → General → VPN & Device Management*, then turn on *Settings → Privacy & Security → Developer Mode*.
 6. Open **Velvet** and allow **Camera** and **Local Network**.
 
@@ -96,7 +98,7 @@ With a free Apple ID the installation is valid for **7 days**; after that, simpl
    Restart the PC after installing both.
 3. Install [Sideloadly](https://sideloadly.io/) and start it.
 4. Connect the iPhone with a USB cable, unlock it and tap **Trust** on the phone.
-5. In Sideloadly: drag the `.ipa` onto the window, select your iPhone, enter your Apple ID and click **Start**. Enter the verification code if asked.
+5. In Sideloadly: drag the `.ipa` onto the window, select your iPhone, enter your separate Apple ID and click **Start**. Enter the verification code if asked.
    - If you get an error that the bundle ID isn't available, open *Advanced options* and enable **Change bundle ID** (use e.g. `com.yourname.velvet`).
 6. On the iPhone:
    - enable **Developer Mode**: *Settings → Privacy & Security → Developer Mode* → on, then restart and confirm;
@@ -134,7 +136,7 @@ On a Mac, use [AltServer for macOS](https://faq.altstore.io/altstore-classic/how
 1. Connect the iPhone to the PC with a USB cable, unlock it and tap **Trust** (enter your passcode).
 2. Open **iTunes**, sign in with your Apple ID, click the phone icon, and in *Summary* enable **Sync with this iPhone over Wi-Fi**, then click **Apply**. (This lets AltServer reach the phone over Wi-Fi later.)
 3. Click the AltServer tray icon → **Install AltStore** → choose your iPhone.
-4. Enter your Apple ID email and password. They are sent only to Apple, to create the free signing certificate. (Using a separate, free Apple ID just for sideloading is fine too.)
+4. Enter the email and password of your separate Apple ID. They are sent only to Apple, to create the free signing certificate.
 5. Wait for the notification *"Installation Succeeded"*. AltStore appears on the iPhone's home screen (restart the iPhone if it doesn't).
 6. On the iPhone, trust the certificate: **Settings → General → VPN & Device Management** → under *Developer App* tap your Apple ID → **Trust "…"** → **Trust**.
 7. Enable **Developer Mode** (iOS 16+): **Settings → Privacy & Security → Developer Mode** → on → **Restart**. After the restart, unlock the phone and tap **Turn On** when asked.
