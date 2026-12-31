@@ -1,0 +1,47 @@
+name: TestFlight
+
+# Uploads the iPhone app to TestFlight when started by hand on main. See docs/TESTFLIGHT.md.
+# Changes to the iPhone app only check that this version still builds; that needs no secrets.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    paths: ['ios/**', '.github/workflows/testflight.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ github.event_name }}-${{ github.ref }}
+
+jobs:
+  check:
+    name: Check the build
+    if: github.event_name == 'push'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash ios/testflight.sh 1.0.0 1
+
+  upload:
+    name: Upload
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    environment: testflight
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Build and upload
+        env:
+          REQUIRE_UPLOAD: '1'
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Only here so that GitHub hides it if it ever shows up in the log.
+          APPLE_LEGAL_NAME: ${{ secrets.APPLE_LEGAL_NAME }}
+        run: |
+          version="$(git describe --tags --abbrev=0 --match 'v[0-9]*' | sed 's/^v//')"
+          bash ios/testflight.sh "$version" "${{ github.run_number }}.${{ github.run_attempt }}"
