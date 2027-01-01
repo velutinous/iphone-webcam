@@ -22,6 +22,7 @@ target_link_libraries(VelvetSource PRIVATE mfplat mfuuid runtimeobject advapi32)
 # Engine: discovery, connection, GPU H.264 decoding, virtual camera registration and preview (C API).
 add_library(VelvetEngine SHARED
     engine/Engine.cpp
+    engine/Engine.h
     engine/AnimatedFrame.h
     engine/Background.cpp
     engine/Background.h
@@ -41,6 +42,8 @@ add_library(VelvetEngine SHARED
     engine/MicOutput.cpp
     engine/MicOutput.h
     engine/Overlay.h
+    engine/PictureFeed.cpp
+    engine/PictureFeed.h
     engine/FrameWriter.cpp
     engine/FrameWriter.h
     engine/UsbMux.cpp
