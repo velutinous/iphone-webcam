@@ -54,6 +54,12 @@ jobs:
         shell: cmd
         run: windows\build.cmd ${{ matrix.arch }} ${{ needs.version.outputs.version }}
 
+      # With a fake webcam. What needs a graphics card is left out when there is none.
+      - name: Test webcams
+        if: matrix.arch == 'x64'
+        shell: cmd
+        run: windows\build\x64\native\WebcamTest.exe all windows\build\x64\app
+
       - name: Ensure Inno Setup
         shell: pwsh
         run: |

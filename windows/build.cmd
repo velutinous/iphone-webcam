@@ -33,7 +33,9 @@ call "%VSDIR%\VC\Auxiliary\Build\vcvarsall.bat" %VCVARS_ARCH% >nul || exit /b 1
 
 cd /d "%~dp0"
 set "OUT=build\%ARCH%"
-cmake -S . -B "%OUT%\native" -G Ninja -DCMAKE_BUILD_TYPE=Release || exit /b 1
+set "ONNX=%~dp0build\onnxruntime\%ARCH%"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\get-onnxruntime.ps1 -Arch %ARCH% -Destination "%ONNX%" || exit /b 1
+cmake -S . -B "%OUT%\native" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DONNXRUNTIME_DIR=%ONNX:\=/%" || exit /b 1
 cmake --build "%OUT%\native" || exit /b 1
 
 set "DOTNET=dotnet"
@@ -47,6 +49,23 @@ if exist "%OUT%\app" rmdir /s /q "%OUT%\app"
 for %%f in (VelvetEngine.dll VelvetSource.dll VelvetCli.exe) do (
   copy /y "%OUT%\native\%%f" "%OUT%\app\" >nul || exit /b 1
 )
+
+rem The person finder: ONNX Runtime, the parts of the Visual C++ runtime it needs, its model, and the licences.
+copy /y "%ONNX%\onnxruntime.dll" "%OUT%\app\" >nul || exit /b 1
+copy /y models\person.onnx "%OUT%\app\" >nul || exit /b 1
+set "CRT="
+for /d %%d in ("%VCToolsRedistDir%%ARCH%\Microsoft.VC*.CRT") do set "CRT=%%d"
+if not defined CRT (
+  echo The Visual C++ runtime for %ARCH% wasn't found in "%VCToolsRedistDir%".
+  exit /b 1
+)
+set "CRTFILES=msvcp140.dll msvcp140_1.dll vcruntime140.dll"
+if /i "%ARCH%"=="x64" set "CRTFILES=%CRTFILES% vcruntime140_1.dll"
+for %%f in (%CRTFILES%) do copy /y "%CRT%\%%f" "%OUT%\app\" >nul || exit /b 1
+mkdir "%OUT%\app\licences" || exit /b 1
+copy /y "%ONNX%\LICENSE" "%OUT%\app\licences\ONNX Runtime.txt" >nul || exit /b 1
+copy /y "%ONNX%\ThirdPartyNotices.txt" "%OUT%\app\licences\ONNX Runtime third-party notices.txt" >nul || exit /b 1
+copy /y ..\LICENSE "%OUT%\app\licences\MediaPipe.txt" >nul || exit /b 1
 del /q "%OUT%\app\*.pdb" 2>nul
 
 echo.
