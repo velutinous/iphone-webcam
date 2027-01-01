@@ -1,6 +1,8 @@
 # Velvet: the full guide
 
-Velvet turns your iPhone into a webcam for Windows. It's free and open source. This guide takes you from nothing to a good-looking picture in Discord, Zoom or any other app.
+Velvet turns your iPhone into a webcam for Windows, or makes the webcam you have look better. It's free and open source. This guide takes you from nothing to a good-looking picture in Discord, Zoom or any other app.
+
+**Only have a webcam?** You can skip everything about the iPhone: [use a normal webcam](#use-a-normal-webcam).
 
 **On this page**
 
@@ -15,7 +17,17 @@ Velvet turns your iPhone into a webcam for Windows. It's free and open source. T
 
 ![Velvet on a PC, showing a live 4K picture from an iPhone](images/velvet-live.png)
 
+## Use a normal webcam
+
+1. [Install Velvet on your PC](#1-install-velvet-on-your-pc).
+2. In Velvet, open the **Device** list and pick your webcam. Its light comes on.
+3. In Discord, Zoom or any other app, [pick the camera **Velvet**](#4-use-it-in-your-apps), not the webcam itself.
+
+That's all. Everything under [Make it look good](#make-it-look-good) works, except *Picture quality*, *Focus* and the microphone, which belong to the iPhone. For sound, pick your webcam's microphone directly in your app.
+
 ## What you need
+
+This list is for the iPhone. For a webcam you only need the PC.
 
 - A PC with **Windows 11**. Windows 10 doesn't have the camera feature Velvet uses.
 - An **iPhone** with iOS 16 or later.
@@ -200,6 +212,8 @@ A LUT is a small file that changes colours in a precise way. Film makers use the
 |---|---|
 | The iPhone isn't in the list | Same Wi-Fi? Velvet open on the iPhone? On the iPhone: *Settings → Privacy & Security → Local Network → Velvet* on. Turn off VPNs. Otherwise use the cable, or **Connect by IP address** with the address shown on the iPhone. |
 | The cable doesn't connect | Read the message in Velvet on the PC; it says what's missing: iTunes, the iPhone, or the app on the iPhone. Then unplug the cable and plug it back in. |
+| My webcam doesn't start | Close other apps that use it, and pick **Velvet** in them instead. In Windows: *Settings → Privacy & security → Camera*, and let desktop apps use it. Then unplug it and plug it back in. |
+| "This PC is too slow for this effect" | Choose **720p**, or turn the background or blur off. |
 | Discord keeps loading or stays black | Choose **4K → 1080p** or **1080p**, then switch the camera off and on in Discord. |
 | My app doesn't list Velvet | Start Velvet first, then restart the app. |
 | The picture stutters | Use the cable. On Wi-Fi, choose *Standard* quality and 1080p. |
@@ -211,4 +225,4 @@ A LUT is a small file that changes colours in a precise way. Film makers use the
 
 ## Privacy
 
-The picture, and the sound if you turn on the microphone, go straight from your iPhone to your PC, over your own Wi-Fi or cable. Velvet has no account, no ads and no servers. The only thing it adds to your picture is the [Velvet badge](#the-velvet-badge), if you leave it on.
+The picture, and the sound if you turn on the microphone, go straight from your iPhone to your PC, over your own Wi-Fi or cable. A webcam's picture never leaves the PC through Velvet. Velvet has no account, no ads and no servers. The only thing it adds to your picture is the [Velvet badge](#the-velvet-badge), if you leave it on.
