@@ -452,6 +452,38 @@ namespace
         engine.Shutdown();
     }
 
+    // 1080p at 30 pictures a second, first with blur, then with everything on.
+    void TestSpeed(const std::wstring& modelFolder)
+    {
+        auto camera = std::make_shared<FakeCamera>();
+        camera->modes = { { MFVideoFormat_YUY2, 1920, 1080, 30 } };
+        const Webcam cam{ L"Test Cam", L"usb#1" };
+        Engine engine({ { [cam] { return std::vector<Webcam>{ cam }; }, [camera](const std::wstring&, IMFMediaSource** s) { return OpenFakeWebcam(camera, s); } }, modelFolder });
+        engine.Initialize();
+        engine.SetPreviewEnabled(true);
+        engine.SetBackgroundBlur(50);
+        engine.ConnectWebcam(cam);
+        auto slowest = [&] {
+            Sleep(3000);
+            int fps = 999;
+            for (int i = 0; i < 12; ++i, Sleep(1000)) { VELVET_STATUS s{}; engine.GetStatus(&s); fps = std::min(fps, s.fps); }
+            return fps;
+        };
+        const int blur = slowest();
+        engine.SetBackground(background::Scene(1));
+        engine.SetLight({ LightSettings::Left, 0.6f, 0.2f });
+        engine.SetRetouch(0.5f, 0.5f);
+        ColorSettings color;
+        color.contrast = color.saturation = color.vignette = 0.2f;
+        engine.SetColor(color);
+        const int all = slowest();
+        printf("     slowest second: %d pictures with blur, %d with everything\n", blur, all);
+        Expect("at least 28 pictures a second with blur", blur >= 28);
+        Expect("and with everything on", all >= 28);
+        Expect("not called too slow", !engine.IsEffectTooSlow() && !engine.IsOutlineMissing());
+        engine.Shutdown();
+    }
+
     void TestMessages()
     {
         auto is = [](HRESULT error, const wchar_t* text) { return WebcamMessage(error, L"HD Cam") == text; };
@@ -466,6 +498,7 @@ namespace
 }
 
 // WebcamTest [rules | reader | engine | hiding | all] [<model folder>]: only that part; without it, all.
+// speed [<model folder>]: measures 1080p with effects; not part of "all", as it says something about the PC too.
 // --no-card at the end: behave as on a PC without a usable graphics card.
 int wmain(int argc, wchar_t** argv)
 {
@@ -501,6 +534,7 @@ int wmain(int argc, wchar_t** argv)
         }
         TestHiding(folder, true, false, "no effects");
     }
+    if (argc > 1 && !wcscmp(argv[1], L"speed") && g_card) TestSpeed(argc > 2 ? argv[2] : L"person");
     printf("%s\n", g_failures ? "FAILED" : "All checks passed");
     return g_failures ? 1 : 0;
 }
