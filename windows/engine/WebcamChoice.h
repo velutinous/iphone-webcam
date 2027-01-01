@@ -57,11 +57,12 @@ inline std::optional<size_t> ChooseWebcamFormat(const std::vector<WebcamFormat>&
 }
 
 // Finds a webcam that was used before. In another port it has another ID; then its name has to do, but only if
-// there's no doubt.
-inline std::optional<Webcam> FindWebcam(const std::vector<Webcam>& present, const Webcam& wanted)
+// there's no doubt. hasTwin: another one with this name was seen beside it, so the one that's left may be that.
+inline std::optional<Webcam> FindWebcam(const std::vector<Webcam>& present, const Webcam& wanted, bool hasTwin = false)
 {
     for (const Webcam& w : present)
         if (_wcsicmp(w.id.c_str(), wanted.id.c_str()) == 0) return w;
+    if (hasTwin) return std::nullopt;
     std::optional<Webcam> found;
     for (const Webcam& w : present)
     {
@@ -70,6 +71,18 @@ inline std::optional<Webcam> FindWebcam(const std::vector<Webcam>& present, cons
         found = w;
     }
     return found;
+}
+
+// Whether this webcam and another one with the same name are both there.
+inline bool HasTwin(const std::vector<Webcam>& present, const Webcam& webcam)
+{
+    bool there = false, twin = false;
+    for (const Webcam& w : present)
+    {
+        if (_wcsicmp(w.id.c_str(), webcam.id.c_str()) == 0) there = true;
+        else if (w.name == webcam.name) twin = true;
+    }
+    return there && twin;
 }
 
 // Velvet's own camera: it would show its own picture.

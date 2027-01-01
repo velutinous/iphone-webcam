@@ -33,6 +33,7 @@ public partial class MainWindow : FluentWindow
     internal MainWindow(AppController controller)
     {
         InitializeComponent();
+        PickOnly.Apply(DeviceCombo);
         _controller = controller;
         ThemeService.Register(this);
 

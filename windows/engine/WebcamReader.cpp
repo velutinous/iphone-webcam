@@ -129,6 +129,8 @@ void WebcamReader::Cancel()
 
 HRESULT WebcamReader::Open(const std::wstring& id, const vcam::CameraFormat& capture, GpuDevice* gpu)
 {
+    Close(); // some webcams can only be used once at a time, even by the same app
+
     // A webcam can take long to answer, or never do. So another thread asks, and can be left behind.
     struct Opening
     {

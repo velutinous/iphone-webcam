@@ -110,9 +110,10 @@ VELVET_API void __stdcall VELVET_Shutdown();
 VELVET_API void __stdcall VELVET_Connect(const wchar_t* name, const wchar_t* address, uint16_t port);
 VELVET_API void __stdcall VELVET_Disconnect();
 
-// Uses a webcam instead of an iPhone. If no webcam has this ID (any more), the only one with this name is used.
+// Uses a webcam instead of an iPhone. If no webcam has this ID (any more), the only one with this name is used,
+// unless hasTwin: another one with the same name was there too, so it could be the wrong one.
 // What the iPhone's camera does (VELVET_SetPicture, VELVET_SetFocus and so on) has no effect on it.
-VELVET_API void __stdcall VELVET_ConnectWebcam(const wchar_t* name, const wchar_t* id);
+VELVET_API void __stdcall VELVET_ConnectWebcam(const wchar_t* name, const wchar_t* id, BOOL hasTwin);
 // The webcam that is really open, for remembering it. FALSE: none.
 VELVET_API BOOL __stdcall VELVET_GetConnectedWebcam(VELVET_WEBCAM* webcam);
 

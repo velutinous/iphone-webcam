@@ -15,6 +15,8 @@ internal sealed class Settings
     public ushort LastPort { get; set; } = Engine.DefaultPort;
     /// <summary>Windows' ID of the webcam that was used last; empty if it was an iPhone.</summary>
     public string LastWebcamId { get; set; } = "";
+    /// <summary>Another webcam with the same name was there too, so only the ID tells them apart.</summary>
+    public bool LastWebcamHasTwin { get; set; }
     /// <summary>Reconnect to the last camera on startup. Cleared when the user disconnects manually.</summary>
     public bool ConnectOnStartup { get; set; } = true;
     public bool AutoReconnect { get; set; } = true;

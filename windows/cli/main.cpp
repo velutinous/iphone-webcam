@@ -177,7 +177,7 @@ int wmain(int argc, wchar_t** argv)
 
     if (!webcam.empty())
     {
-        VELVET_ConnectWebcam(webcam.c_str(), L"");
+        VELVET_ConnectWebcam(webcam.c_str(), L"", FALSE);
     }
     else if (!ip.empty())
     {

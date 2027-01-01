@@ -126,7 +126,7 @@ internal static class Engine
     public static extern void Connect(string name, string address, ushort port);
 
     [DllImport(Dll, EntryPoint = "VELVET_ConnectWebcam", CharSet = CharSet.Unicode)]
-    public static extern void ConnectWebcam(string name, string id);
+    public static extern void ConnectWebcam(string name, string id, bool hasTwin);
 
     [DllImport(Dll, EntryPoint = "VELVET_GetConnectedWebcam")]
     [return: MarshalAs(UnmanagedType.Bool)]

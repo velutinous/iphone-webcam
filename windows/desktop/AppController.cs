@@ -108,26 +108,33 @@ internal sealed class AppController
 
     public void Connect(DeviceItem device)
     {
-        if (device.IsWebcam) ConnectWebcam(device.Name, device.WebcamId);
+        if (device.IsWebcam) ConnectWebcam(device.Name, device.WebcamId, HasTwin(Devices, device.WebcamId));
         else Connect(device.Name, device.Address, device.Port);
     }
 
     /// <summary>Connects to the camera that was used last. Check <see cref="Settings.HasLastDevice"/> first.</summary>
     public void ConnectToLast()
     {
-        if (Settings.LastWebcamId.Length > 0) ConnectWebcam(Settings.LastDeviceName, Settings.LastWebcamId);
+        if (Settings.LastWebcamId.Length > 0) ConnectWebcam(Settings.LastDeviceName, Settings.LastWebcamId, Settings.LastWebcamHasTwin);
         else Connect(Settings.LastDeviceName, Settings.LastAddress, Settings.LastPort);
     }
 
-    private void ConnectWebcam(string name, string id)
+    private static bool HasTwin(IEnumerable<DeviceItem> devices, string webcamId)
+    {
+        var webcams = devices.Where(d => d.IsWebcam).ToList();
+        return webcams.Find(w => w.WebcamId == webcamId) is { } webcam && webcams.Exists(w => w.WebcamId != webcamId && w.Name == webcam.Name);
+    }
+
+    private void ConnectWebcam(string name, string id, bool hasTwin)
     {
         _userDisconnected = false;
         Settings.LastDeviceName = name;
         Settings.LastWebcamId = id;
+        Settings.LastWebcamHasTwin = hasTwin;
         Settings.LastAddress = "";
         Settings.ConnectOnStartup = true;
         Settings.Save();
-        Engine.ConnectWebcam(name, id);
+        Engine.ConnectWebcam(name, id, hasTwin);
         Poll();
     }
 
@@ -419,6 +426,11 @@ internal sealed class AppController
             .OrderBy(w => w.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(w => w.WebcamId, StringComparer.Ordinal);
         var all = devices.Append(DeviceItem.Cable).Concat(webcams).ToList();
         if (!all.SequenceEqual(Devices)) Devices = all;
+        if (!Settings.LastWebcamHasTwin && HasTwin(all, Settings.LastWebcamId))
+        {
+            Settings.LastWebcamHasTwin = true;
+            ScheduleSave();
+        }
 
         // First run convenience: connect to the first phone that shows up. Never to a webcam: its light would
         // come on without anyone having asked for it.

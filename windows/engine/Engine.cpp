@@ -471,7 +471,7 @@ void Engine::Connect(const std::wstring& name, const std::wstring& address, uint
     m_cv.notify_all();
 }
 
-void Engine::ConnectWebcam(const Webcam& webcam)
+void Engine::ConnectWebcam(const Webcam& webcam, bool hasTwin)
 {
     {
         std::lock_guard lock(m_lock);
@@ -480,6 +480,7 @@ void Engine::ConnectWebcam(const Webcam& webcam)
         m_targetName = webcam.name;
         m_targetAddress = WebcamAddress;
         m_targetWebcamId = webcam.id;
+        m_targetHasTwin = hasTwin;
         ++m_generation;
         CloseConnectionLocked();
     }
@@ -660,8 +661,20 @@ void Engine::EndConnectionLocked(std::unique_lock<std::mutex>& lock, const std::
 // Shows a webcam's pictures until it fails or the user wants something else. Returns what to tell the user.
 std::wstring Engine::StreamWebcam(WebcamReader& reader, const Webcam& wanted, uint64_t generation)
 {
-    const auto webcam = FindWebcam(m_options.webcams.list(), wanted);
+    const auto present = m_options.webcams.list();
+    bool hasTwin;
+    {
+        std::lock_guard lock(m_lock);
+        hasTwin = m_targetHasTwin;
+    }
+    const auto webcam = FindWebcam(present, wanted, hasTwin);
     if (!webcam) return WebcamMessage(HRESULT_FROM_WIN32(ERROR_NOT_FOUND), wanted.name);
+    auto lookForTwin = [&](const std::vector<Webcam>& list) {
+        if (!HasTwin(list, *webcam)) return;
+        std::lock_guard lock(m_lock);
+        if (generation == m_generation) m_targetHasTwin = true;
+    };
+    lookForTwin(present);
 
     GpuDevice* gpu = m_hardwareDecode && m_effects.IsReady() ? m_gpu.get() : nullptr;
     vcam::CameraFormat format = CaptureFormat();
@@ -748,6 +761,7 @@ std::wstring Engine::StreamWebcam(WebcamReader& reader, const Webcam& wanted, ui
                 hiding = m_background || m_blur > 0;
             }
             m_effectTooSlow = slow.Update(seconds, pictures / seconds, hiding && pictures > 0 && work / pictures > SlowPictureMs);
+            lookForTwin(m_webcams.Snapshot());
             pictures = 0;
             work = 0;
             lastCheck = now;
@@ -888,9 +902,9 @@ VELVET_API void __stdcall VELVET_Connect(const wchar_t* name, const wchar_t* add
     TheEngine().Connect(name ? name : L"", address ? address : L"", port);
 }
 
-VELVET_API void __stdcall VELVET_ConnectWebcam(const wchar_t* name, const wchar_t* id)
+VELVET_API void __stdcall VELVET_ConnectWebcam(const wchar_t* name, const wchar_t* id, BOOL hasTwin)
 {
-    TheEngine().ConnectWebcam({ name ? name : L"", id ? id : L"" });
+    TheEngine().ConnectWebcam({ name ? name : L"", id ? id : L"" }, hasTwin != FALSE);
 }
 VELVET_API BOOL __stdcall VELVET_GetConnectedWebcam(VELVET_WEBCAM* webcam)
 {

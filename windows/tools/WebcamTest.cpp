@@ -60,6 +60,7 @@ namespace
         Expect("IDs are compared without case", FindWebcam({ c }, { L"x", L"USB#3" }) == c);
         Expect("other port: found by its name", FindWebcam({ a, c }, { L"HD Cam", L"usb#9" }) == a);
         Expect("two with that name: no guess", !FindWebcam({ a, b }, { L"HD Cam", L"usb#9" }));
+        Expect("had a twin: only the ID counts", !FindWebcam({ b }, a, true) && FindWebcam({ a, b }, a, true) == a);
         Expect("gone", !FindWebcam({ a, b }, { L"Third", L"usb#9" }));
         Expect("without a name only the ID counts", !FindWebcam({ { L"", L"usb#4" } }, { L"", L"usb#9" }));
     }
@@ -293,7 +294,9 @@ namespace
         Expect("engine: a webcam can't focus on a point", !engine.FocusAt(0.5f, 0.5f));
 
         engine.SetFormats({ 1280, 720, 30 }, { 1280, 720, 30 });
-        Expect("engine: another format reopens it", Until(3000, [&] { return world->camera->mode == 0 && status().width == 1280; }) && streaming());
+        bool interrupted = false;
+        Expect("engine: another format reopens it", Until(3000, [&] { interrupted |= !streaming(); return world->camera->mode == 0 && status().width == 1280; }) && streaming());
+        Expect("engine: closes it first, so it isn't refused", !interrupted);
         engine.SetFormats(Hd, Hd);
         Expect("engine: and back", Until(3000, [&] { return world->camera->mode == 1 && status().width == 1920; }));
 
@@ -342,6 +345,51 @@ namespace
         engine.Shutdown();
         printf("     shutting down took %.0f ms\n", Ms(start));
         Expect("engine: shuts down with the light off", !world->other->light && Ms(start) < 2000);
+    }
+
+    // Two webcams with the same name: the right one or none, never the other one.
+    void TestTwins()
+    {
+        struct World
+        {
+            std::mutex lock;
+            std::vector<Webcam> present;
+            std::shared_ptr<FakeCamera> first = std::make_shared<FakeCamera>(), twin = std::make_shared<FakeCamera>();
+        };
+        auto world = std::make_shared<World>();
+        const Webcam a{ L"HD Cam", L"usb#1" }, b{ L"HD Cam", L"usb#2" };
+        world->first->modes = world->twin->modes = { { MFVideoFormat_NV12, 1280, 720, 30 } };
+        auto plug = [&](std::vector<Webcam> present) {
+            std::lock_guard lock(world->lock);
+            world->first->unplugged = std::find(present.begin(), present.end(), a) == present.end();
+            world->present = std::move(present);
+        };
+        Engine engine({ {
+            [world] { std::lock_guard lock(world->lock); return world->present; },
+            [world](const std::wstring& id, IMFMediaSource** source) { return OpenFakeWebcam(id == L"usb#2" ? world->twin : world->first, source); } }, L"", g_card });
+        engine.Initialize();
+        auto status = [&] { VELVET_STATUS s{}; engine.GetStatus(&s); return s; };
+        auto streaming = [&] { return status().state == VELVET_STATE_STREAMING; };
+
+        plug({ b });
+        engine.ConnectWebcam(a, true);
+        Sleep(2500);
+        Expect("twins: at the start, the other one isn't used", world->twin->opened == 0 && wcsstr(status().message, L"isn't plugged in"));
+        plug({ a, b });
+        Expect("twins: the right one is, once it's there", Until(4000, streaming) && engine.ConnectedWebcam() == a);
+        plug({ b });
+        Sleep(4500);
+        Expect("twins: after unplugging, the other one isn't used", world->twin->opened == 0 && !engine.ConnectedWebcam());
+
+        plug({ a });
+        engine.ConnectWebcam(a);
+        Expect("twins: alone at first", Until(4000, streaming));
+        plug({ a, b });
+        Sleep(2500);
+        plug({ b });
+        Sleep(4500);
+        Expect("twins: one that came later isn't used either", world->twin->opened == 0 && !engine.ConnectedWebcam());
+        engine.Shutdown();
     }
 
     void TestSlow()
@@ -523,7 +571,7 @@ int wmain(int argc, wchar_t** argv)
         TestReader(nullptr, "processor");
         TestSlowOpening();
     }
-    if (wanted(L"engine")) TestEngine();
+    if (wanted(L"engine")) { TestEngine(); TestTwins(); }
     if (wanted(L"hiding"))
     {
         const std::wstring folder = argc > 2 ? argv[2] : L"person";

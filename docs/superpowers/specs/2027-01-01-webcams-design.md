@@ -41,7 +41,8 @@ never picked; sending pictures anywhere.
 - A picked webcam is remembered and opened at the next start, under the same settings as an iPhone
   (`ConnectOnStartup`, `AutoReconnect`).
 - It is remembered by its Windows device ID. If that ID is gone (another USB port) and exactly one webcam
-  has the same name, that one is used.
+  has the same name, that one is used. Not if two with that name were ever seen together: then only the ID
+  counts, as the one that's left may be the other one.
 - Left out of the list: Velvet's own camera and infrared cameras. Other virtual cameras are listed.
 - The webcam stays on while it is connected, also when Velvet is in the tray. Disconnect switches it off.
 - The list follows plugging and unplugging within about 3 seconds, without opening any webcam.

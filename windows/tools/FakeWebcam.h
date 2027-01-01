@@ -344,6 +344,7 @@ namespace fake
 inline HRESULT OpenFakeWebcam(const std::shared_ptr<FakeCamera>& camera, IMFMediaSource** source)
 {
     if (camera->unplugged) return MF_E_VIDEO_RECORDING_DEVICE_INVALIDATED;
+    if (camera->light) return MF_E_VIDEO_RECORDING_DEVICE_PREEMPTED; // some webcams can only be used once at a time
     Microsoft::WRL::ComPtr<fake::Source> made;
     HRESULT hr = Microsoft::WRL::MakeAndInitialize<fake::Source>(&made, camera);
     return FAILED(hr) ? hr : made.CopyTo(source);

@@ -8,6 +8,7 @@
 #include <mfvirtualcamera.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <memory>
@@ -48,7 +49,7 @@ public:
     void Shutdown();
 
     void Connect(const std::wstring& name, const std::wstring& address, uint16_t port);
-    void ConnectWebcam(const Webcam& webcam);
+    void ConnectWebcam(const Webcam& webcam, bool hasTwin = false);
     std::optional<Webcam> ConnectedWebcam();
     void Disconnect();
     void SetAutoReconnect(bool enabled) { m_autoReconnect = enabled; }
@@ -165,6 +166,7 @@ private:
     SOCKET m_socket = INVALID_SOCKET;
     bool m_targetIsWebcam = false; // then its name is also m_targetName
     std::wstring m_targetWebcamId;
+    bool m_targetHasTwin = false; // another webcam with its name was seen beside it; stays until another is chosen
     std::shared_ptr<WebcamReader> m_webcam;   // while one is being opened or used
     std::optional<Webcam> m_connectedWebcam;  // once it sends pictures
     Options m_options;
