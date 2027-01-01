@@ -12,6 +12,13 @@ internal enum ConnectionState
     Reconnecting = 3,
 }
 
+/// <summary>Where the picture comes from.</summary>
+internal enum SourceKind
+{
+    IPhone = 0,
+    Webcam = 1,
+}
+
 internal enum CameraState
 {
     Unavailable = 0,
@@ -29,12 +36,12 @@ internal struct EngineStatus
     public int Fps;
     public int BitrateKbps;
     public int HardwareDecode;
-    public int Reserved;
+    public SourceKind Source;
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceName;
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Address;
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Decoder;
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string Message;
-    /// <summary>Faces currently detected by the iPhone; -1 if the phone doesn't send face data.</summary>
+    /// <summary>Faces currently in the picture; -1 if the iPhone app, or this PC for a webcam, can't look for them.</summary>
     public int Faces;
     public int EffectsAvailable;
     public FramingState Framing;
@@ -89,6 +96,14 @@ internal struct EngineDevice
     public ushort Port;
 }
 
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 8)]
+internal struct EngineWebcam
+{
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Name;
+    /// <summary>Windows' ID of the device and the port it's in.</summary>
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)] public string Id;
+}
+
 /// <summary>P/Invoke bindings for VelvetEngine.dll (see windows/engine/VelvetEngine.h).</summary>
 internal static class Engine
 {
@@ -109,6 +124,28 @@ internal static class Engine
 
     [DllImport(Dll, EntryPoint = "VELVET_Connect", CharSet = CharSet.Unicode)]
     public static extern void Connect(string name, string address, ushort port);
+
+    [DllImport(Dll, EntryPoint = "VELVET_ConnectWebcam", CharSet = CharSet.Unicode)]
+    public static extern void ConnectWebcam(string name, string id);
+
+    [DllImport(Dll, EntryPoint = "VELVET_GetConnectedWebcam")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetConnectedWebcam(out EngineWebcam webcam);
+
+    /// <summary>The webcam that is really open, or null.</summary>
+    public static EngineWebcam? GetConnectedWebcam() => GetConnectedWebcam(out EngineWebcam webcam) ? webcam : null;
+
+    [DllImport(Dll, EntryPoint = "VELVET_GetWebcams")]
+    private static extern int GetWebcams([Out] EngineWebcam[] webcams, int capacity);
+
+    /// <summary>The webcams Windows knows. None is opened for this.</summary>
+    public static EngineWebcam[] GetWebcams()
+    {
+        var buffer = new EngineWebcam[16];
+        int count = GetWebcams(buffer, buffer.Length);
+        Array.Resize(ref buffer, Math.Clamp(count, 0, buffer.Length));
+        return buffer;
+    }
 
     [DllImport(Dll, EntryPoint = "VELVET_Disconnect")]
     public static extern void Disconnect();
@@ -192,10 +229,16 @@ internal static class Engine
     [DllImport(Dll, EntryPoint = "VELVET_SetLight")]
     public static extern void SetLight(int direction, float strength, float warmth);
 
-    /// <summary>A background or the studio light is on, but the iPhone app is too old to say where the people are.</summary>
+    /// <summary>A background or the studio light is on, but the iPhone app is too old to say where the people are.
+    /// For a webcam: this PC's person finder can't be started.</summary>
     [DllImport(Dll, EntryPoint = "VELVET_IsOutlineMissing")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool IsOutlineMissing();
+
+    /// <summary>The background or blur makes a webcam's picture jerky on this PC.</summary>
+    [DllImport(Dll, EntryPoint = "VELVET_IsEffectTooSlow")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsEffectTooSlow();
 
     [DllImport(Dll, EntryPoint = "VELVET_GetFilterName")]
     private static extern IntPtr GetFilterNamePointer(int id);

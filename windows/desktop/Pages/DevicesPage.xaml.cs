@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -30,22 +31,26 @@ public partial class DevicesPage : Page
         EngineStatus s = App.Controller.Status;
         bool active = s.State != ConnectionState.Idle;
         string phone = !string.IsNullOrEmpty(s.DeviceName) ? s.DeviceName : s.Address;
-        CurrentDeviceTitle.Text = active ? phone : "No iPhone connected";
+        CurrentDeviceTitle.Text = active ? phone : "No camera connected";
         CurrentDeviceText.Text = s.State switch
         {
+            ConnectionState.Streaming when s.Source == SourceKind.Webcam => "Streaming from this webcam",
             ConnectionState.Streaming => s.Address == DeviceItem.Cable.Address ? "Streaming over the cable" : $"Streaming from {s.Address}",
             ConnectionState.Connecting or ConnectionState.Reconnecting => s.Message,
-            _ => "Select an iPhone in the main window, or connect by IP address below.",
+            _ => "Select an iPhone or webcam in the main window, or connect to an iPhone by IP address below.",
         };
         DisconnectButton.IsEnabled = active;
 
-        int count = App.Controller.Devices.Count - 1; // without the cable, which is always listed
-        DiscoveryText.Text = count switch
+        int webcams = App.Controller.Devices.Count(d => d.IsWebcam);
+        // Without the cable, which is always listed, except right after "Search again"
+        int count = App.Controller.Devices.Count(d => !d.IsWebcam && d != DeviceItem.Cable);
+        string phones = count switch
         {
             0 => "No iPhones found yet. Open the Velvet app on the same Wi-Fi, or use the cable.",
             1 => "1 iPhone found on your network.",
             _ => $"{count} iPhones found on your network.",
         };
+        DiscoveryText.Text = phones + (webcams == 0 ? " No webcams found." : webcams == 1 ? " 1 webcam found." : $" {webcams} webcams found.");
     }
 
     private void Connect()
