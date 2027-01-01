@@ -3,6 +3,8 @@
 // Exit code 0 = all checks passed.
 
 #include "../engine/Engine.h"
+#include "../engine/FaceFinder.h"
+#include "../engine/SlowWatch.h"
 #include "FakeWebcam.h"
 
 #include <chrono>
@@ -13,6 +15,8 @@
 namespace
 {
     int g_failures = 0;
+    bool g_card = false;  // there's a usable graphics card
+    int g_noFaces = -1;   // what the engine says when nobody is there: 0, or -1 if this PC can't look for faces
 
     void Expect(const std::string& name, bool ok)
     {
@@ -250,15 +254,14 @@ namespace
         world->camera->modes = { { MFVideoFormat_NV12, 1280, 720, 30 }, { MFVideoFormat_MJPG, 1920, 1080, 30, 0, 0 } };
         world->other->modes = { { MFVideoFormat_YUY2, 640, 480, 30, 0, 0 } };
 
-        Engine engine;
-        engine.UseWebcams({
+        Engine engine({ {
             [world] { std::lock_guard lock(world->lock); return world->present; },
             [world](const std::wstring& id, IMFMediaSource** source) {
                 const bool isOther = id == L"usb#2";
                 if (!isOther) Sleep(world->delay);
                 if (!isOther && FAILED(world->refuse)) return world->refuse.load();
                 return OpenFakeWebcam(isOther ? world->other : world->camera, source);
-            } });
+            } }, L"", g_card });
         Expect("engine starts", SUCCEEDED(engine.Initialize()));
         engine.SetPreviewEnabled(true);
         auto status = [&] { VELVET_STATUS s{}; engine.GetStatus(&s); return s; };
@@ -286,6 +289,7 @@ namespace
         }
         printf("     colours in the preview: off by %d\n", worst);
         Expect("engine: the preview has the right colours", worst <= 6);
+        Expect("engine: looks for faces", s.faces == g_noFaces);
         Expect("engine: a webcam can't focus on a point", !engine.FocusAt(0.5f, 0.5f));
 
         engine.SetFormats({ 1280, 720, 30 }, { 1280, 720, 30 });
@@ -329,11 +333,123 @@ namespace
         Expect("engine: without reconnecting it stays off", Until(1500, [&] { return status().state == VELVET_STATE_IDLE && says(L"Second isn't plugged in."); }));
         world->other->unplugged = false;
         engine.ConnectWebcam(second);
-        Until(3000, streaming);
+        Until(3000, [&] { return engine.ConnectedWebcam() == second; });
+        engine.ConnectWebcam(moved); // the app saves what's reported, so this mustn't be the one from before
+        Expect("engine: choosing another webcam forgets the first at once", engine.ConnectedWebcam() != second);
+        engine.ConnectWebcam(second);
+        Until(3000, [&] { return engine.ConnectedWebcam() == second; });
         auto start = std::chrono::steady_clock::now();
         engine.Shutdown();
         printf("     shutting down took %.0f ms\n", Ms(start));
         Expect("engine: shuts down with the light off", !world->other->light && Ms(start) < 2000);
+    }
+
+    void TestSlow()
+    {
+        auto run = [](double fps, double seconds, bool hiding) {
+            SlowWatch watch;
+            bool slow = false;
+            for (double t = 0; t < seconds - 0.05; t += 0.1) slow = watch.Update(0.1, fps, hiding);
+            return slow;
+        };
+        Expect("too slow: not before 10 seconds", !run(19, 9.8, true));
+        Expect("too slow: after 10 seconds", run(19, 10.2, true));
+        Expect("too slow: 20 is enough", !run(20, 30, true));
+        Expect("too slow: only if the effect is to blame", !run(10, 30, false));
+        SlowWatch watch;
+        for (int i = 0; i < 9; ++i) watch.Update(1, 15, true);
+        watch.Update(1, 25, true);
+        Expect("too slow: a good second starts it again", !watch.Update(1, 15, true));
+        for (int i = 0; i < 10; ++i) watch.Update(1, 15, true);
+        Expect("too slow: and goes away when it's fluent", !watch.Update(1, 28, true));
+    }
+
+    // Stripes in the newest preview: 0 = none, 1 = all there. -1: no newer preview.
+    double Stripes(Engine& engine, int64_t& last)
+    {
+        static std::vector<uint8_t> preview(size_t(VELVET_PREVIEW_WIDTH) * VELVET_PREVIEW_HEIGHT * 4);
+        const int64_t id = engine.GetPreview(preview.data(), VELVET_PREVIEW_WIDTH * 4, last);
+        if (id == 0) return -1;
+        last = id;
+        int worst = 0;
+        for (int y = 20; y < VELVET_PREVIEW_HEIGHT; y += 60) for (int x = 16; x + 16 < VELVET_PREVIEW_WIDTH; x += 16)
+        {
+            int low = 255, high = 0;
+            for (int i = 0; i < 16; ++i)
+            {
+                const int g = preview[(size_t(y) * VELVET_PREVIEW_WIDTH + x + i) * 4 + 1];
+                low = std::min(low, g);
+                high = std::max(high, g);
+            }
+            worst = std::max(worst, high - low);
+        }
+        return worst / 255.0;
+    }
+
+    // The fake room has nobody in it, so with a background or blur nothing of it may ever be seen.
+    void TestHiding(const std::wstring& modelFolder, bool modelThere, bool effects, const std::string& where)
+    {
+        auto expect = [&](const char* name, bool ok) { Expect(where + ": " + name, ok); };
+        auto camera = std::make_shared<FakeCamera>();
+        camera->modes = { { MFVideoFormat_YUY2, 1920, 1080, 30 } };
+        camera->stripes = true;
+        const Webcam cam{ L"Test Cam", L"usb#1" };
+        Engine engine({ { [cam] { return std::vector<Webcam>{ cam }; }, [camera](const std::wstring&, IMFMediaSource** s) { return OpenFakeWebcam(camera, s); } },
+                        modelFolder, effects });
+        engine.Initialize();
+        engine.SetPreviewEnabled(true);
+        engine.ConnectWebcam(cam);
+        int64_t last = 0;
+        double now = -1;
+        // The most stripes seen in this time
+        auto watch = [&](int ms) {
+            double most = -1;
+            for (auto start = std::chrono::steady_clock::now(); Ms(start) < ms; Sleep(2)) most = std::max(most, Stripes(engine, last));
+            return most;
+        };
+        expect("the room is there at first", Until(4000, [&] { now = std::max(now, Stripes(engine, last)); return now > 0.6; }));
+        expect("nothing is missing yet", !engine.IsOutlineMissing());
+
+        engine.SetBackgroundBlur(60);
+        watch(120); // the picture that was on its way
+        double most = watch(1200);
+        printf("     stripes left with blur: %.2f\n", most);
+        expect("blur hides it from the first picture on", most >= 0 && most < 0.1);
+        expect("says whether people can be found", engine.IsOutlineMissing() == (effects && !modelThere));
+        const int faces = [&] { VELVET_STATUS s{}; engine.GetStatus(&s); return s.faces; }();
+        expect("faces", faces == (effects ? g_noFaces : -1));
+
+        // The order the app uses: the new one on before the old one off
+        bool hidden = true;
+        for (int i = 0; i < 6; ++i)
+        {
+            if (i % 2 == 0)
+            {
+                engine.SetBackground(background::Scene(1));
+                engine.SetBackgroundBlur(0);
+            }
+            else
+            {
+                engine.SetBackgroundBlur(60);
+                engine.SetBackground(nullptr);
+            }
+            const double seen = watch(250);
+            // The scene has soft edges of its own, but no stripes.
+            if (seen > 0.35) { hidden = false; printf("     step %d: %.2f\n", i, seen); }
+        }
+        expect("switching between background and blur never shows it", hidden);
+        engine.SetBackgroundBlur(0);
+        engine.SetBackground(nullptr);
+        expect("off shows it again", watch(700) > 0.6);
+        expect("and nothing is missing any more", !engine.IsOutlineMissing());
+
+        engine.SetBackgroundBlur(60);
+        watch(120);
+        camera->unplugged = true;
+        Sleep(200);
+        camera->unplugged = false;
+        expect("hidden from the first picture after a reconnect", watch(3500) < 0.1);
+        engine.Shutdown();
     }
 
     void TestMessages()
@@ -349,28 +465,42 @@ namespace
     }
 }
 
-// WebcamTest [rules | reader | engine]: only that part; without it, all.
+// WebcamTest [rules | reader | engine | hiding | all] [<model folder>]: only that part; without it, all.
+// --no-card at the end: behave as on a PC without a usable graphics card.
 int wmain(int argc, wchar_t** argv)
 {
-    auto wanted = [&](const wchar_t* part) { return argc < 2 || !wcscmp(argv[1], part); };
+    auto wanted = [&](const wchar_t* part) { return argc < 2 || !wcscmp(argv[1], L"all") || !wcscmp(argv[1], part); };
     if (wanted(L"rules"))
     {
         TestFormats();
         TestFind();
         TestMessages();
         TestLeftOut();
+        TestSlow();
     }
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     MFStartup(MF_VERSION);
+    GpuDevice gpu;
+    g_card = wcscmp(argv[argc - 1], L"--no-card") != 0 && SUCCEEDED(gpu.Create());
+    if (!g_card) printf("     no graphics card: those checks are left out\n");
+    if (g_card && FaceFinder().Start()) g_noFaces = 0;
     if (wanted(L"reader"))
     {
-        GpuDevice gpu;
-        if (SUCCEEDED(gpu.Create())) TestReader(&gpu, "graphics card");
-        else printf("     no graphics card: those checks are left out\n");
+        if (g_card) TestReader(&gpu, "graphics card");
         TestReader(nullptr, "processor");
         TestSlowOpening();
     }
     if (wanted(L"engine")) TestEngine();
+    if (wanted(L"hiding"))
+    {
+        const std::wstring folder = argc > 2 ? argv[2] : L"person";
+        if (g_card)
+        {
+            TestHiding(folder, true, true, "person finder");
+            TestHiding(L"missing", false, true, "no person finder");
+        }
+        TestHiding(folder, true, false, "no effects");
+    }
     printf("%s\n", g_failures ? "FAILED" : "All checks passed");
     return g_failures ? 1 : 0;
 }

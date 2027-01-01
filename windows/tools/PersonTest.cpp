@@ -1,10 +1,11 @@
-// PersonTest: checks that people are found in pictures on this PC, as it's done for webcams.
+// PersonTest: checks that people and faces are found in pictures on this PC, as it's done for webcams.
 //   PersonTest <folder with onnxruntime.dll and person.onnx> <folder with p1.jpg...p9.jpg> [--time | --save]
 // --time   times 1,000 moving pictures, 30 a second, from the full picture to the outline
-// --save   writes every picture with another background, and on plain green, to compare by eye
+// --save   writes every picture with another background, on plain green and blurred, to compare by eye
 // The photos aren't part of the project. Exit code 0 = all checks passed.
 
 #include "../engine/Background.h"
+#include "../engine/FaceFinder.h"
 #include "../engine/GpuDevice.h"
 #include "../engine/PersonFinder.h"
 #include "../engine/VideoEffects.h"
@@ -133,6 +134,68 @@ namespace
         return found == 1 && own;
     }
 
+    void TestFaces(VideoEffects& effects, const std::vector<Nv12>& photos)
+    {
+        using Clock = std::chrono::steady_clock;
+        auto ms = [](Clock::time_point since) { return std::chrono::duration<double, std::milli>(Clock::now() - since).count(); };
+        FaceFinder faces;
+        Expect("faces: wants nothing before it's started", !faces.Wants());
+        auto start = Clock::now();
+        const bool started = faces.Start();
+        printf("     starting the face finder: %.0f ms\n", ms(start));
+        Expect("faces: starts", started);
+        if (!started) return;
+
+        double slowestSubmit = 0;
+        bool waits = true;
+        auto find = [&](const Nv12& picture) -> std::optional<std::vector<NormRect>> {
+            std::vector<uint8_t> nv12;
+            if (FAILED(effects.ReadSmall(picture.Frame(), FaceFinder::Width, FaceFinder::Height, nv12))) return {};
+            for (int i = 0; i < 100 && !faces.Wants(); ++i) Sleep(5);
+            const auto begin = Clock::now();
+            faces.Submit(std::move(nv12));
+            slowestSubmit = std::max(slowestSubmit, ms(begin));
+            waits = waits && !faces.Wants();
+            while (ms(begin) < 3000)
+            {
+                if (auto result = faces.Take())
+                {
+                    printf("     %zu faces after %.0f ms", result->size(), ms(begin));
+                    for (const NormRect& f : *result) printf(", centre %.2f %.2f, width %.2f", f.cx(), f.cy(), f.w);
+                    printf("\n");
+                    return result;
+                }
+                Sleep(1);
+            }
+            return {};
+        };
+        // Centres of the faces, marked by hand: p1, p2, p3, p6
+        struct { size_t photo; float x, y; } known[] = { { 0, .39f, .48f }, { 1, .50f, .31f }, { 2, .53f, .44f }, { 3, .51f, .56f } };
+        for (const auto& k : known)
+        {
+            auto result = find(photos[k.photo]);
+            Expect("faces: one, in the right place", result && result->size() == 1 && std::abs(result->front().cx() - k.x) < 0.05f && std::abs(result->front().cy() - k.y) < 0.05f);
+        }
+        // Two people: the middle half of p3 beside the middle half of p6
+        Nv12 both = photos[2];
+        for (int y = 0; y < both.height * 3 / 2; ++y)
+        {
+            uint8_t* row = both.data.data() + size_t(y) * both.width;
+            memcpy(row, photos[2].data.data() + size_t(y) * both.width + 480, 960);
+            memcpy(row + 960, photos[3].data.data() + size_t(y) * both.width + 480, 960);
+        }
+        auto two = find(both);
+        Expect("faces: two people", two && two->size() == 2);
+        auto none = find({ 1920, 1080, std::vector<uint8_t>(size_t(1920) * 1080 * 3 / 2, 128) });
+        Expect("faces: nobody in a grey picture", none && none->empty());
+        Expect("faces: every result only once", !faces.Take());
+        printf("     handing over a picture took at most %.2f ms\n", slowestSubmit);
+        Expect("faces: handing over doesn't wait", slowestSubmit < 1 && waits);
+        faces.Submit(std::vector<uint8_t>(10));
+        Sleep(100);
+        Expect("faces: a picture of the wrong size is ignored", !faces.Take());
+    }
+
     void Time(PersonFinder& finder, VideoEffects& effects, const std::vector<Nv12>& photos)
     {
         using Clock = std::chrono::steady_clock;
@@ -225,6 +288,7 @@ int wmain(int argc, wchar_t** argv)
     const bool shrunk = SUCCEEDED(effects.ReadSmall(halves.Frame(), 256, 144, nv12)) && nv12.size() == size_t(256) * 144 * 3 / 2;
     Expect("small picture: size, sides and colour", shrunk && nv12[256 * 70 + 10] == 40 && nv12[256 * 70 + 245] == 200 && nv12[256 * 144 + 300] == 90);
 
+    if (!timing) TestFaces(effects, photos);
     if (timing && g_failures == 0) Time(finder, effects, photos);
     if (mode == L"--save")
     {
@@ -242,11 +306,14 @@ int wmain(int argc, wchar_t** argv)
             FrameParams params;
             params.hasFaceInfo = true;
             params.outline = &outline;
-            for (int k = 0; k < 2; ++k)
+            const wchar_t* endings[] = { L"-scene.png", L"-green.png", L"-blur20.png", L"-blur50.png", L"-blur100.png" };
+            const int blurs[] = { 0, 0, 20, 50, 100 };
+            for (int k = 0; k < 5; ++k)
             {
-                params.effects.background = k ? std::shared_ptr<const BackgroundImage>(green) : background::Scene(1 + i % background::SceneCount);
+                params.effects.background = k == 0 ? background::Scene(1 + i % background::SceneCount) : k == 1 ? std::shared_ptr<const BackgroundImage>(green) : nullptr;
+                params.effects.blur = blurs[k];
                 effects.Process(photo.Frame(), params, [&](const uint8_t* y, UINT yp, const uint8_t* uv, UINT uvp) {
-                    SavePng(pictures + L"out-" + name + (k ? L"-green.png" : L"-scene.png"), y, yp, uv, uvp, 1920, 1080);
+                    SavePng(pictures + L"out-" + name + endings[k], y, yp, uv, uvp, 1920, 1080);
                 });
             }
         }

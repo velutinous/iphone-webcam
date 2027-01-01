@@ -34,6 +34,7 @@ struct FakeCamera
     std::vector<FakeMode> modes;
     // Top left, top right, bottom left, bottom right
     std::array<std::array<int, 3>, 4> colors{ { { 200, 40, 40 }, { 40, 180, 60 }, { 50, 60, 200 }, { 128, 128, 128 } } };
+    std::atomic<bool> stripes{ false };  // brightness: upright stripes, 8 pixels each, to see if the room is hidden
     std::atomic<bool> hanging{ false };  // no more pictures, but no error either
     std::atomic<bool> unplugged{ false };
     std::atomic<bool> light{ false };    // started and not shut down
@@ -157,7 +158,8 @@ namespace fake
             for (UINT32 y = 0; y < h; ++y)
                 for (UINT32 x = 0; x + 1 < w; x += 2)
                 {
-                    const auto& c = yuv[(y >= h / 2 ? 2 : 0) + (x >= w / 2 ? 1 : 0)];
+                    auto c = yuv[(y >= h / 2 ? 2 : 0) + (x >= w / 2 ? 1 : 0)];
+                    if (m_camera->stripes) c = { static_cast<BYTE>(x / 8 % 2 ? 235 : 16), 128, 128 };
                     if (nv12)
                     {
                         BYTE* luma = &m_picture[size_t(y) * w + x];

@@ -14,8 +14,10 @@
 #include <deque>
 #include <vector>
 
+#include "FaceFinder.h"
 #include "H264Decoder.h"
 #include "PictureFeed.h"
+#include "SlowWatch.h"
 #include "UsbMux.h"
 
 using Microsoft::WRL::ComPtr;
@@ -34,6 +36,17 @@ namespace
     constexpr ULONGLONG AudioMaxAgeMs = 1000;
     constexpr wchar_t WebcamAddress[] = L"webcam";
     constexpr DWORD WebcamTimeoutMs = 5000;
+    constexpr double SlowPictureMs = 40; // work per picture that leaves no room for a fluent one
+
+    std::wstring OwnFolder()
+    {
+        HMODULE module = nullptr;
+        wchar_t path[MAX_PATH]{};
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&OwnFolder), &module);
+        const DWORD length = GetModuleFileNameW(module, path, MAX_PATH);
+        const std::wstring file(path, length);
+        return file.substr(0, file.find_last_of(L'\\'));
+    }
 
     template <size_t N>
     void CopyString(wchar_t (&dst)[N], const std::wstring& src)
@@ -116,7 +129,7 @@ HRESULT Engine::Initialize()
     // GPU decoding and effects are optional: without them the engine decodes on the CPU and
     // skips auto-framing/retouching.
     auto gpu = std::make_unique<GpuDevice>();
-    if (SUCCEEDED(gpu->Create()))
+    if (m_options.effects && SUCCEEDED(gpu->Create()))
     {
         m_gpu = std::move(gpu);
         vcam::CameraFormat format = OutputFormat();
@@ -127,7 +140,7 @@ HRESULT Engine::Initialize()
     }
 
     m_browser.Start();
-    m_webcams.Start(m_webcamDevices.list);
+    m_webcams.Start(m_options.webcams.list);
     m_stopping = false;
     m_worker = std::thread([this] { WorkerLoop(); });
     m_initialized = true;
@@ -238,7 +251,10 @@ bool Engine::SendBlurCommand(SOCKET s, int32_t strength)
 void Engine::SetBackgroundBlur(int32_t strength)
 {
     std::lock_guard lock(m_lock);
-    m_blur = std::clamp(strength, 0, 100);
+    {
+        std::lock_guard color(m_colorLock);
+        m_blur = std::clamp(strength, 0, 100);
+    }
     if (m_socket != INVALID_SOCKET) SendBlurCommand(m_socket, m_blur);
 }
 
@@ -296,6 +312,7 @@ void Engine::OutlineNeedChanged(bool before)
 bool Engine::IsOutlineMissing()
 {
     std::lock_guard lock(m_colorLock);
+    if (m_peopleFailed && NeedsPeople()) return true;
     return m_outlineExpectedSince != 0 && GetTickCount64() - m_outlineExpectedSince > OutlineExpectedMs;
 }
 
@@ -436,6 +453,7 @@ void Engine::CloseConnectionLocked()
         m_socket = INVALID_SOCKET;
     }
     if (m_webcam) m_webcam->Cancel();
+    m_connectedWebcam.reset();
 }
 
 void Engine::Connect(const std::wstring& name, const std::wstring& address, uint16_t port)
@@ -550,7 +568,7 @@ void Engine::WorkerLoop()
         if (m_targetIsWebcam)
         {
             const Webcam wanted{ m_targetName, m_targetWebcamId };
-            auto reader = std::make_shared<WebcamReader>(m_webcamDevices);
+            auto reader = std::make_shared<WebcamReader>(m_options.webcams);
             m_webcam = reader;
             m_state = VELVET_STATE_CONNECTING;
             m_message = L"Opening " + wanted.name + L"…";
@@ -642,7 +660,7 @@ void Engine::EndConnectionLocked(std::unique_lock<std::mutex>& lock, const std::
 // Shows a webcam's pictures until it fails or the user wants something else. Returns what to tell the user.
 std::wstring Engine::StreamWebcam(WebcamReader& reader, const Webcam& wanted, uint64_t generation)
 {
-    const auto webcam = FindWebcam(m_webcamDevices.list(), wanted);
+    const auto webcam = FindWebcam(m_options.webcams.list(), wanted);
     if (!webcam) return WebcamMessage(HRESULT_FROM_WIN32(ERROR_NOT_FOUND), wanted.name);
 
     GpuDevice* gpu = m_hardwareDecode && m_effects.IsReady() ? m_gpu.get() : nullptr;
@@ -657,7 +675,15 @@ std::wstring Engine::StreamWebcam(WebcamReader& reader, const Webcam& wanted, ui
         std::lock_guard color(m_colorLock);
         m_outlineExpectedSince = 0;
     }
-    PictureFeed feed(*this, [&](const DecodedFrame& frame, const H264Decoder::FrameCallback& use) { reader.ReadBack(frame, use); });
+    PictureFeed feed(*this, [&](const DecodedFrame& frame, const H264Decoder::FrameCallback& use) { reader.ReadBack(frame, use); }, true);
+    FaceFinder faces;
+    if (m_effects.IsReady()) faces.Start(); // without it the status says that nothing is known about faces
+    m_people.Reset();
+    std::vector<uint8_t> shrunk;
+    SlowWatch slow;
+    uint32_t pictures = 0;
+    double work = 0; // milliseconds in the last second
+    auto lastCheck = std::chrono::steady_clock::now();
     bool first = true;
     while (SUCCEEDED(hr))
     {
@@ -682,10 +708,53 @@ std::wstring Engine::StreamWebcam(WebcamReader& reader, const Webcam& wanted, ui
                 m_message = L"Connected";
                 first = false;
             }
-            feed.Show(frame, nullptr);
+            const auto begin = std::chrono::steady_clock::now();
+            bool needed;
+            {
+                std::lock_guard color(m_colorLock);
+                needed = m_effects.IsReady() && NeedsPeople();
+            }
+            // Only ever the people in this very picture. Without them, all of it is hidden.
+            std::unique_ptr<Outline> outline;
+            if (needed && m_peopleReady)
+            {
+                outline = std::make_unique<Outline>();
+                if (FAILED(m_effects.ReadSmall(frame, PersonFinder::Width, PersonFinder::Height, shrunk)) || !m_people.Find(shrunk, *outline)) outline.reset();
+            }
+            else if (!needed) m_people.Reset();
+
+            if (auto found = faces.Take()) feed.SetFaces(std::move(*found));
+            if (faces.Wants() && SUCCEEDED(m_effects.ReadSmall(frame, FaceFinder::Width, FaceFinder::Height, shrunk))) faces.Submit(std::move(shrunk));
+            feed.Show(frame, std::move(outline));
+            work += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+            ++pictures;
+
+            // After this picture, because it takes a moment.
+            if (needed && !m_peopleReady && !m_peopleFailed)
+            {
+                std::wstring error;
+                m_peopleReady = m_people.Start(m_options.modelFolder.empty() ? OwnFolder() : m_options.modelFolder, error);
+                m_peopleFailed = !m_peopleReady;
+                if (m_peopleFailed) OutputDebugStringW((L"VelvetEngine: " + error + L"\n").c_str());
+            }
         });
         feed.Report(0);
+        const auto now = std::chrono::steady_clock::now();
+        if (const double seconds = std::chrono::duration<double>(now - lastCheck).count(); seconds >= 1)
+        {
+            bool hiding;
+            {
+                std::lock_guard color(m_colorLock);
+                hiding = m_background || m_blur > 0;
+            }
+            m_effectTooSlow = slow.Update(seconds, pictures / seconds, hiding && pictures > 0 && work / pictures > SlowPictureMs);
+            pictures = 0;
+            work = 0;
+            lastCheck = now;
+        }
     }
+    m_effectTooSlow = false;
+    m_peopleFailed = false; // the next time it may work
     if (priority) AvRevertMmThreadCharacteristics(priority);
     return WebcamMessage(hr, webcam->name);
 }
@@ -704,7 +773,7 @@ std::wstring Engine::Stream(SOCKET s)
     std::vector<uint8_t> message;
     ULONGLONG lastKeyFrameRequest = 0;
     LONGLONG timestamp = 0;
-    PictureFeed feed(*this, [&](const DecodedFrame& frame, const H264Decoder::FrameCallback& use) { decoder.ReadBack(frame, use); });
+    PictureFeed feed(*this, [&](const DecodedFrame& frame, const H264Decoder::FrameCallback& use) { decoder.ReadBack(frame, use); }, false);
 
     // Tell the phone which format to capture and stream (older iPhone app versions ignore it).
     {
@@ -882,6 +951,7 @@ VELVET_API void __stdcall VELVET_SetLight(int32_t direction, float strength, flo
     TheEngine().SetLight({ std::clamp(direction, 0, 3), std::clamp(strength, 0.0f, 1.0f), std::clamp(warmth, -1.0f, 1.0f) });
 }
 VELVET_API BOOL __stdcall VELVET_IsOutlineMissing() { return TheEngine().IsOutlineMissing(); }
+VELVET_API BOOL __stdcall VELVET_IsEffectTooSlow() { return TheEngine().IsEffectTooSlow(); }
 VELVET_API void __stdcall VELVET_SetFocus(int32_t distance) { TheEngine().SetFocus(distance); }
 VELVET_API BOOL __stdcall VELVET_FocusAt(float x, float y) { return TheEngine().FocusAt(x, y) ? TRUE : FALSE; }
 VELVET_API const wchar_t* __stdcall VELVET_GetFilterName(int32_t id) { return colorlut::FilterName(id); }

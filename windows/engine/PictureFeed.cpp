@@ -11,15 +11,15 @@ namespace
     constexpr ULONGLONG LeaveBackgroundMs = 500;
 }
 
-PictureFeed::PictureFeed(Engine& engine, ReadBack readBack)
-    : m_engine(engine), m_readBack(std::move(readBack)), m_lastReport(GetTickCount64())
+PictureFeed::PictureFeed(Engine& engine, ReadBack readBack, bool webcam)
+    : m_engine(engine), m_readBack(std::move(readBack)), m_webcam(webcam), m_lastReport(GetTickCount64())
 {
     m_engine.m_tracker.Reset();
     std::lock_guard lock(m_engine.m_colorLock);
     m_engine.m_shownCrop = {};
 }
 
-// Without the effects there is no way to cut people out, so a background hides the whole picture.
+// Without the effects there is no way to cut people out, so the whole picture is hidden.
 // Overlays are still drawn: one of them may be there to cover the camera.
 void PictureFeed::WriteFallback(const DecodedFrame& frame, bool hidden, const OverlayImage* overlay)
 {
@@ -69,6 +69,16 @@ void PictureFeed::Show(const DecodedFrame& frame, std::unique_ptr<Outline> outli
 
     std::shared_ptr<const BackgroundImage> background;
     const std::shared_ptr<const OverlayImage> overlay = m_engine.m_overlay.Get();
+    int blur = 0;
+    if (m_webcam)
+    {
+        // Both at once: while switching from one to the other, one of them is always on.
+        std::lock_guard lock(m_engine.m_colorLock);
+        m_engine.m_leaving.reset();
+        background = m_engine.m_background;
+        blur = m_engine.m_blur;
+    }
+    else
     {
         std::lock_guard lock(m_engine.m_colorLock);
         if (outline) m_engine.m_outlineExpectedSince = 0;
@@ -77,9 +87,10 @@ void PictureFeed::Show(const DecodedFrame& frame, std::unique_ptr<Outline> outli
         background = m_engine.m_background ? m_engine.m_background : m_engine.m_leaving;
     }
 
+    const bool hidden = background != nullptr || blur > 0;
     if (!m_engine.m_effects.IsReady())
     {
-        WriteFallback(frame, background != nullptr, overlay.get());
+        WriteFallback(frame, hidden, overlay.get());
         return;
     }
 
@@ -117,6 +128,7 @@ void PictureFeed::Show(const DecodedFrame& frame, std::unique_ptr<Outline> outli
     params.effects.mirror = m_engine.m_mirror;
     params.effects.badge = m_engine.m_badge;
     params.effects.background = background;
+    params.effects.blur = blur;
     params.effects.overlay = overlay;
     params.outline = outline.get();
     params.effects.rotate180 = m_engine.m_rotate180;
@@ -139,7 +151,7 @@ void PictureFeed::Show(const DecodedFrame& frame, std::unique_ptr<Outline> outli
     HRESULT result = m_engine.m_effects.Process(frame, params, [&](const uint8_t* y, UINT yPitch, const uint8_t* uv, UINT uvPitch) {
         m_engine.m_writer.WriteOutput(y, yPitch, uv, uvPitch);
     });
-    if (FAILED(result)) WriteFallback(frame, background != nullptr, overlay.get());
+    if (FAILED(result)) WriteFallback(frame, hidden, overlay.get());
 }
 
 void PictureFeed::SetFaces(std::vector<NormRect> faces)

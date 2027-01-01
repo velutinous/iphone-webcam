@@ -51,6 +51,7 @@ private:
         Microsoft::WRL::ComPtr<ID3D11Texture2D> y, uv, readY, readUV;
         Microsoft::WRL::ComPtr<ID3D11RenderTargetView> targetY, targetUV;
     };
+    HRESULT DrawRoom(UINT width, UINT height, int strength);
     HRESULT EnsureSmall(UINT w, UINT h, Small*& result);
     HRESULT EnsureLut(const std::shared_ptr<const ColorLut>& lut);
 
@@ -111,6 +112,13 @@ private:
     Microsoft::WRL::ComPtr<ID3D11PixelShader> m_shrinkY;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> m_shrinkUV;
     Microsoft::WRL::ComPtr<ID3D11Buffer> m_shrinkConstants;
+
+    UINT m_roomW = 0, m_roomH = 0;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_roomPixels;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_blurPixels;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_roomConstants;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_roomTarget[2];
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_roomView[2];
 
     UINT m_badgeFor = 0; // output height m_badgeView was drawn for
     UINT m_badgeW = 0, m_badgeH = 0;

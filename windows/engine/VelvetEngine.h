@@ -161,7 +161,8 @@ VELVET_API void __stdcall VELVET_SetFocus(int32_t distance);
 // Returns FALSE if no iPhone is connected. Not remembered.
 VELVET_API BOOL __stdcall VELVET_FocusAt(float x, float y);
 
-// Blurs everything behind the people in the picture, 0 (off)..100. The iPhone does the work.
+// Blurs everything behind the people in the picture, 0 (off)..100. The iPhone does the work; for a webcam
+// this PC does.
 // Remembered and sent like the picture settings.
 VELVET_API void __stdcall VELVET_SetBackgroundBlur(int32_t strength);
 
@@ -181,7 +182,10 @@ VELVET_API BOOL __stdcall VELVET_CheckBackgroundFile(const wchar_t* path, wchar_
 // from the iPhone, like a background.
 VELVET_API void __stdcall VELVET_SetLight(int32_t direction, float strength, float warmth);
 // TRUE when a background or the light is on, but the iPhone app is too old to say where the people are.
+// For a webcam, which this PC does it for: TRUE when background, blur or light is on and that can't be started.
 VELVET_API BOOL __stdcall VELVET_IsOutlineMissing();
+// TRUE when background or blur on a webcam makes the picture jerky, because this PC is too slow for it.
+VELVET_API BOOL __stdcall VELVET_IsEffectTooSlow();
 
 // Lays a see-through picture over the finished one, under the badge. It is stretched to the whole output
 // and never mirrored, turned, zoomed or coloured with the camera's picture. Premultiplied BGRA, top row

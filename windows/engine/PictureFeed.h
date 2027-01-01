@@ -20,7 +20,8 @@ public:
     // Gives a picture that's on the graphics card in normal memory.
     using ReadBack = std::function<void(const DecodedFrame&, const H264Decoder::FrameCallback&)>;
 
-    PictureFeed(Engine& engine, ReadBack readBack);
+    // webcam: this PC finds the people and blurs the room; an iPhone does that itself.
+    PictureFeed(Engine& engine, ReadBack readBack, bool webcam);
 
     // Detected faces in parts of the picture (0..1), a few times a second.
     void SetFaces(std::vector<NormRect> faces);
@@ -34,6 +35,7 @@ private:
 
     Engine& m_engine;
     ReadBack m_readBack;
+    const bool m_webcam;
 
     uint32_t m_frames = 0;
     uint64_t m_bytes = 0;

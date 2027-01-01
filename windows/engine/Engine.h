@@ -20,6 +20,7 @@
 #include "VelvetEngine.h"
 #include "DeviceBrowser.h"
 #include "Effects.h"
+#include "PersonFinder.h"
 #include "FrameWriter.h"
 #include "GpuDevice.h"
 #include "MicOutput.h"
@@ -32,6 +33,16 @@ class Engine
     friend class PictureFeed; // uses the settings and the output below
 
 public:
+    // Tests change these; Velvet itself doesn't.
+    struct Options
+    {
+        WebcamDevices webcams;
+        std::wstring modelFolder; // of the person finder; empty = where this DLL is
+        bool effects = true;      // false: as on a PC whose graphics card can't do them
+    };
+    Engine() = default;
+    explicit Engine(Options options) : m_options(std::move(options)) {}
+
     HRESULT Initialize();
     HRESULT StartVirtualCamera();
     void Shutdown();
@@ -40,7 +51,6 @@ public:
     void ConnectWebcam(const Webcam& webcam);
     std::optional<Webcam> ConnectedWebcam();
     void Disconnect();
-    void UseWebcams(WebcamDevices devices) { m_webcamDevices = std::move(devices); } // for tests; before Initialize
     void SetAutoReconnect(bool enabled) { m_autoReconnect = enabled; }
     void SetHardwareDecode(bool enabled) { m_hardwareDecode = enabled; }
     void SetTransform(bool mirror, bool rotate180)
@@ -103,6 +113,7 @@ public:
     void SetBackground(std::shared_ptr<const BackgroundImage> image);
     void SetLight(const LightSettings& light);
     bool IsOutlineMissing();
+    bool IsEffectTooSlow() const { return m_effectTooSlow; }
     void SetFocus(int32_t distance);
     bool FocusAt(float x, float y);
     void SetMicrophone(bool enabled, bool muted);
@@ -156,8 +167,12 @@ private:
     std::wstring m_targetWebcamId;
     std::shared_ptr<WebcamReader> m_webcam;   // while one is being opened or used
     std::optional<Webcam> m_connectedWebcam;  // once it sends pictures
-    WebcamDevices m_webcamDevices;
+    Options m_options;
     WebcamList m_webcams;
+    std::atomic<bool> m_effectTooSlow{ false };
+    PersonFinder m_people; // used by the worker thread only, like the next one
+    bool m_peopleReady = false;
+    std::atomic<bool> m_peopleFailed{ false }; // it couldn't be started for this webcam
 
     std::atomic<bool> m_autoReconnect{ true };
     std::atomic<bool> m_hardwareDecode{ true };
@@ -177,6 +192,7 @@ private:
     AnimatedFrame m_frame; // under m_colorLock, like the speed
     float m_frameSpeed = 1;
     void OutlineNeedChanged(bool before);
+    bool NeedsPeople() const { return NeedsOutline() || m_blur > 0; } // for a webcam; also under m_colorLock
     bool NeedsOutline() const { return m_background || m_light.on(); } // under m_colorLock
     LightSettings m_light;                               // under m_colorLock, like the next four
     std::shared_ptr<const BackgroundImage> m_background;
@@ -189,7 +205,7 @@ private:
     std::atomic<uint64_t> m_captureFormat{ Pack(vcam::DefaultFormat) };
 
     VELVET_PICTURE m_picture{ 0, 50, 0, -1, 0, 0 };
-    int32_t m_blur = 0;
+    int32_t m_blur = 0; // changed under m_lock and m_colorLock, so either is enough to read it
     int32_t m_focus = -1;
 
     std::mutex m_micLock; // starting and stopping m_mic; taken before m_lock, never by the sound thread

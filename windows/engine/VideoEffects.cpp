@@ -16,6 +16,7 @@ namespace
 {
     constexpr int MaxFaces = 4;
     constexpr UINT ShapeWidth = 96, ShapeHeight = 54;
+    constexpr UINT MaxRoomHeight = 270; // of the small picture the blurred room is made from
 
     // Must match the cbuffer layout in the shader (HLSL packs into 16-byte registers).
     struct alignas(16) Constants
@@ -40,7 +41,7 @@ namespace
         float pad2[2];
         float badge[4];     // where the badge goes in the output: x, y, w, h; w = 0 hides it
         float outlineTexel[2]; // 1 / outline size
-        float backgroundOn;    // 1: show the background picture instead of the room
+        float backgroundOn;    // instead of the room, show 1: the background picture, 2: the blurred room
         float hasOutline;      // 0: nobody is known to be in this frame, so the background covers all of it
         float backgroundLod;   // detail level that fits the output size
         float overlayOn;       // 1: lay the overlay over the picture
@@ -54,6 +55,14 @@ namespace
     };
     static_assert(sizeof(Constants) == 320);
 
+    struct alignas(16) RoomConstants
+    {
+        float size[2]; // of the small picture
+        float step[2]; // from one pixel to the next, in the direction of blurring
+        float sigma;   // in pixels
+        float pad[3];
+    };
+
     const char ShaderSource[] = R"hlsl(
 Texture2D<float>  InY  : register(t0);
 Texture2D<float2> InUV : register(t1);
@@ -64,6 +73,7 @@ Texture2D<float>  Outline : register(t5);    // covers the whole input picture
 Texture2D<float>  Shape : register(t6);      // same area: how far the people stand out, very smooth
 Texture2D<float4> OverlayImage : register(t7); // premultiplied alpha, covers the whole output
 Texture2D<float4> FrameImage : register(t8);   // same
+Texture2D<float4> Room : register(t9);         // blurred (Y, Cb, Cr) x a; a: how much room there is nearby; covers the input
 SamplerState Linear    : register(s0);
 
 cbuffer Params : register(b0)
@@ -99,6 +109,14 @@ cbuffer Params : register(b0)
     float3 LightColor;
     float  LightFaceCount;
     float4 LightFaces[4];
+};
+
+cbuffer RoomParams : register(b1)
+{
+    float2 RoomSize;
+    float2 RoomStep;
+    float  RoomSigma;
+    float3 RoomPad;
 };
 
 // Keep samples inside the visible picture: decoded textures can have padding rows (e.g. 1088 for
@@ -259,6 +277,52 @@ float3 BackgroundAt(float2 outUV, float extraLod)
     return float3(y * 219 + 16, float2((c.b - y) / 1.8556, (c.r - y) / 1.5748) * 224 + 128) / 255;
 }
 
+// What to show instead of the room. The blurred room belongs to the input, so it moves and zooms with it.
+float3 Behind(float2 outUV, float2 p, float extraLod)
+{
+    if (BackgroundOn < 1.5) return BackgroundAt(outUV, extraLod);
+    float4 c = Room.SampleLevel(Linear, p, 0);
+    return c.rgb / max(c.a, 0.0001);
+}
+// Black bars beside pictures of another shape; a background picture covers them.
+bool IsBar(bool inside) { return !inside && (BackgroundOn < 0.5 || BackgroundOn > 1.5); }
+
+// The small picture of the room. People count almost nothing, so that their colours don't glow into it.
+float4 PS_Room(VSOut i) : SV_Target
+{
+    float3 sum = 0;
+    [unroll] for (int y = 0; y < 4; y++) [unroll] for (int x = 0; x < 4; x++)
+    {
+        float2 t = (i.uv + (float2(x, y) - 1.5) / 4 / RoomSize) * UVScale;
+        sum += float3(InY.SampleLevel(Linear, ClampY(t), 0), InUV.SampleLevel(Linear, ClampUV(t), 0));
+    }
+    float person = 0;
+    if (HasOutline > 0.5)
+    {
+        // A little wider than the outline, which can be off by a few of its pixels
+        [unroll] for (int v = -1; v <= 1; v++) [unroll] for (int u = -1; u <= 1; u++)
+            person = max(person, Outline.SampleLevel(Linear, i.uv + float2(u, v) * OutlineTexel * 2, 0));
+    }
+    float room = max(1 - smoothstep(0.05, 0.4, person), 0.004);
+    return float4(sum / 16 * room, room);
+}
+
+float4 PS_Blur(VSOut i) : SV_Target
+{
+    float4 sum = 0;
+    float weight = 0;
+    int reach = (int)ceil(RoomSigma * 2.5);
+    [loop] for (int k = -reach; k <= reach; k++)
+    {
+        float2 q = i.uv + RoomStep * k;
+        // Beyond the edge the outermost pixels would count again and again, and show as a rim.
+        float w = any(q < 0) || any(q > 1) ? 0 : exp(-k * k / (2 * RoomSigma * RoomSigma));
+        sum += Room.SampleLevel(Linear, q, 0) * w;
+        weight += w;
+    }
+    return sum / weight;
+}
+
 // The badge is placed in the output, so mirroring, zooming and colours don't change it.
 float4 BadgeAt(float2 outUV)
 {
@@ -280,15 +344,15 @@ float PictureY(VSOut i)
 {
     float2 p;
     bool inside = MapToInput(i.uv, p);
+    if (IsBar(inside)) return 16.0 / 255;
     float person = 1;
     float3 behind = 0;
     if (BackgroundOn > 0.5)
     {
         person = inside ? PersonAt(p) : 0;
-        behind = BackgroundAt(i.uv, 0);
+        behind = Behind(i.uv, p, 0);
         if (person <= 0) return GradeOn > 0.5 ? (dot(Grade(behind.x, behind.yz, p), float3(0.2126, 0.7152, 0.0722)) * 219 + 16) / 255 : behind.x;
     }
-    else if (!inside) return 16.0 / 255;
     float2 t = p * UVScale;
     float y = InY.SampleLevel(Linear, ClampY(t), 0);
 
@@ -340,13 +404,13 @@ float2 PictureUV(VSOut i)
 {
     float2 p;
     bool inside = MapToInput(i.uv, p);
-    if (BackgroundOn < 0.5 && !inside) return float2(0.5, 0.5);
+    if (IsBar(inside)) return float2(128.0 / 255, 128.0 / 255);
     float person = 1;
     float3 behind = 0;
     if (BackgroundOn > 0.5)
     {
         person = inside ? PersonAt(p) : 0;
-        behind = BackgroundAt(i.uv, 1);
+        behind = Behind(i.uv, p, 1);
     }
     float3 yuv = float3(0, Chroma(p));
     if (GradeOn > 0.5 || LightStrength > 0) yuv.x = InY.SampleLevel(Linear, ClampY(p * UVScale), 0);
@@ -947,6 +1011,71 @@ HRESULT VideoEffects::EnsureBadge()
     return hr;
 }
 
+// Makes the blurred room and leaves it at t9. The constants and the input have to be set already.
+HRESULT VideoEffects::DrawRoom(UINT width, UINT height, int strength)
+{
+    ID3D11Device* device = m_gpu->Device();
+    HRESULT hr = S_OK;
+    if (!m_roomConstants)
+    {
+        ComPtr<ID3DBlob> room, blur;
+        hr = Compile(ShaderSource, "PS_Room", "ps_5_0", room);
+        if (SUCCEEDED(hr)) hr = Compile(ShaderSource, "PS_Blur", "ps_5_0", blur);
+        if (SUCCEEDED(hr)) hr = device->CreatePixelShader(room->GetBufferPointer(), room->GetBufferSize(), nullptr, &m_roomPixels);
+        if (SUCCEEDED(hr)) hr = device->CreatePixelShader(blur->GetBufferPointer(), blur->GetBufferSize(), nullptr, &m_blurPixels);
+        D3D11_BUFFER_DESC desc{ sizeof(RoomConstants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
+        if (SUCCEEDED(hr)) hr = device->CreateBuffer(&desc, nullptr, &m_roomConstants);
+        if (FAILED(hr)) return hr;
+    }
+    const UINT h = std::clamp(height / 4, 2u, MaxRoomHeight), w = std::clamp(width * h / height, 2u, 2048u);
+    if (!m_roomView[1] || w != m_roomW || h != m_roomH)
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            m_roomView[i].Reset();
+            m_roomTarget[i].Reset();
+        }
+        for (int i = 0; i < 2; ++i)
+        {
+            ComPtr<ID3D11Texture2D> texture;
+            hr = CreateTexture(device, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, texture);
+            if (SUCCEEDED(hr)) hr = device->CreateRenderTargetView(texture.Get(), nullptr, &m_roomTarget[i]);
+            if (SUCCEEDED(hr)) hr = device->CreateShaderResourceView(texture.Get(), nullptr, &m_roomView[i]);
+            if (FAILED(hr)) return hr;
+        }
+        m_roomW = w;
+        m_roomH = h;
+    }
+
+    ID3D11DeviceContext* context = m_gpu->Context();
+    ID3D11Buffer* buffers[] = { m_roomConstants.Get() };
+    context->PSSetConstantBuffers(1, 1, buffers);
+    D3D11_VIEWPORT viewport{ 0, 0, static_cast<float>(w), static_cast<float>(h), 0, 1 };
+    context->RSSetViewports(1, &viewport);
+    RoomConstants c{};
+    c.size[0] = static_cast<float>(w);
+    c.size[1] = static_cast<float>(h);
+    c.sigma = (0.004f + 0.036f * std::clamp(strength, 1, 100) / 100) * static_cast<float>(h);
+    auto draw = [&](ID3D11PixelShader* shader, ID3D11ShaderResourceView* from, ID3D11RenderTargetView* to, float stepX, float stepY) {
+        c.step[0] = stepX;
+        c.step[1] = stepY;
+        context->UpdateSubresource(m_roomConstants.Get(), 0, nullptr, &c, 0, 0);
+        ID3D11ShaderResourceView* none = nullptr;
+        context->PSSetShaderResources(9, 1, &none);
+        context->OMSetRenderTargets(1, &to, nullptr);
+        context->PSSetShaderResources(9, 1, &from);
+        context->PSSetShader(shader, nullptr, 0);
+        context->Draw(3, 0);
+    };
+    draw(m_roomPixels.Get(), nullptr, m_roomTarget[0].Get(), 0, 0);
+    draw(m_blurPixels.Get(), m_roomView[0].Get(), m_roomTarget[1].Get(), 1.0f / w, 0);
+    draw(m_blurPixels.Get(), m_roomView[1].Get(), m_roomTarget[0].Get(), 0, 1.0f / h);
+    ID3D11RenderTargetView* none[] = { nullptr };
+    context->OMSetRenderTargets(1, none, nullptr);
+    context->PSSetShaderResources(9, 1, m_roomView[0].GetAddressOf());
+    return S_OK;
+}
+
 HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& params, const OutputCallback& onOutput)
 {
     if (!m_ready) return E_UNEXPECTED;
@@ -970,13 +1099,16 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
         c.backgroundOn = 1;
         c.backgroundLod = std::max(0.0f, std::log2(static_cast<float>(m_background->width) / m_outW));
     }
+    const bool blur = params.effects.blur > 0 && !m_background;
+    if (blur) c.backgroundOn = 2;
+    const bool hiding = m_background || blur;
     const LightSettings& light = params.effects.light;
     const Outline* outline = params.outline;
-    const bool found = (m_background || light.on()) && outline && outline->width > 0 && SUCCEEDED(UploadOutline(*outline));
+    const bool found = (hiding || light.on()) && outline && outline->width > 0 && SUCCEEDED(UploadOutline(*outline));
     if (found) m_missedOutlines = 0;
     // The light would blink if it went out whenever the iPhone misses an outline, so it stays where it
-    // was for a moment. Never do this with a background: it has to hide the room.
-    const bool keep = !found && light.on() && !m_background && !m_shape.empty() && m_missedOutlines++ < 15;
+    // was for a moment. Never do this with a background or blur: it has to hide the room.
+    const bool keep = !found && light.on() && !hiding && !m_shape.empty() && m_missedOutlines++ < 15;
     if (found || keep)
     {
         c.hasOutline = 1;
@@ -1108,13 +1240,19 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     ID3D11Buffer* buffers[] = { m_constants.Get() };
     context->PSSetConstantBuffers(0, 1, buffers);
     ID3D11ShaderResourceView* views[] = { m_sourceY.Get(), m_sourceUV.Get(), m_lutView.Get(), m_badgeView.Get(),
-                                          m_backgroundView.Get(), m_outlineView.Get(), m_shapeView.Get(), m_overlayView.Get(), m_frameView.Get() };
+                                          m_backgroundView.Get(), m_outlineView.Get(), m_shapeView.Get(), m_overlayView.Get(), m_frameView.Get(), nullptr };
     context->PSSetShaderResources(0, ARRAYSIZE(views), views);
     ID3D11SamplerState* samplers[] = { m_sampler.Get() };
     context->PSSetSamplers(0, 1, samplers);
     context->RSSetState(nullptr);
     context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
     context->OMSetDepthStencilState(nullptr, 0);
+
+    if (blur)
+    {
+        hr = DrawRoom(frame.width, frame.height, params.effects.blur);
+        if (FAILED(hr)) return hr; // the caller has to hide the room in another way
+    }
 
     D3D11_VIEWPORT viewport{ 0, 0, static_cast<float>(m_outW), static_cast<float>(m_outH), 0, 1 };
     ID3D11RenderTargetView* rtvY[] = { m_rtvY.Get() };
