@@ -379,6 +379,44 @@ float2 PS_UV(VSOut i) : SV_Target
 }
 )hlsl";
 
+    struct ShrinkConstants
+    {
+        float uvScale[2]; // visible size / texture size
+        float texel[2];   // 1 / texture size
+        float size[2];    // of the small picture
+        float pad[2];
+    };
+
+    // Averages 4 x 4 places per pixel, so that thin lines don't flicker in the small picture.
+    const char ShrinkSource[] = R"hlsl(
+Texture2D<float>  InY  : register(t0);
+Texture2D<float2> InUV : register(t1);
+SamplerState Linear : register(s0);
+cbuffer Params : register(b0) { float2 UVScale; float2 Texel; float2 Size; float2 Pad; };
+struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+
+float2 Place(float2 uv, int i, int j, float2 size, float2 edge)
+{
+    return clamp((uv + (float2(i, j) - 1.5) / 4 / size) * UVScale, edge, UVScale - edge);
+}
+
+float PS_Y(VSOut v) : SV_Target
+{
+    float sum = 0;
+    [unroll] for (int j = 0; j < 4; j++) [unroll] for (int i = 0; i < 4; i++)
+        sum += InY.SampleLevel(Linear, Place(v.uv, i, j, Size, 0.5 * Texel), 0);
+    return sum / 16;
+}
+
+float2 PS_UV(VSOut v) : SV_Target
+{
+    float2 sum = 0;
+    [unroll] for (int j = 0; j < 4; j++) [unroll] for (int i = 0; i < 4; i++)
+        sum += InUV.SampleLevel(Linear, Place(v.uv, i, j, Size / 2, Texel), 0);
+    return sum / 16;
+}
+)hlsl";
+
     template <size_t N>
     HRESULT Compile(const char (&source)[N], const char* entry, const char* profile, ComPtr<ID3DBlob>& blob, const D3D_SHADER_MACRO* macros = nullptr)
     {
@@ -1031,4 +1069,103 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     context->Unmap(m_readUV.Get(), 0);
     context->Unmap(m_readY.Get(), 0);
     return S_OK;
+}
+
+HRESULT VideoEffects::EnsureSmall(UINT w, UINT h, Small*& result)
+{
+    for (const auto& s : m_smalls)
+    {
+        if (s->w != w || s->h != h) continue;
+        result = s.get();
+        return S_OK;
+    }
+    ID3D11Device* device = m_gpu->Device();
+    HRESULT hr = S_OK;
+    if (!m_shrinkConstants)
+    {
+        ComPtr<ID3DBlob> y, uv;
+        hr = Compile(ShrinkSource, "PS_Y", "ps_5_0", y);
+        if (SUCCEEDED(hr)) hr = Compile(ShrinkSource, "PS_UV", "ps_5_0", uv);
+        if (SUCCEEDED(hr)) hr = device->CreatePixelShader(y->GetBufferPointer(), y->GetBufferSize(), nullptr, &m_shrinkY);
+        if (SUCCEEDED(hr)) hr = device->CreatePixelShader(uv->GetBufferPointer(), uv->GetBufferSize(), nullptr, &m_shrinkUV);
+        D3D11_BUFFER_DESC desc{ sizeof(ShrinkConstants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
+        if (SUCCEEDED(hr)) hr = device->CreateBuffer(&desc, nullptr, &m_shrinkConstants);
+        if (FAILED(hr)) return hr;
+    }
+    auto s = std::make_unique<Small>();
+    s->w = w;
+    s->h = h;
+    hr = CreateTexture(device, w, h, DXGI_FORMAT_R8_UNORM, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET, 0, s->y);
+    if (SUCCEEDED(hr)) hr = CreateTexture(device, w / 2, h / 2, DXGI_FORMAT_R8G8_UNORM, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET, 0, s->uv);
+    if (SUCCEEDED(hr)) hr = CreateTexture(device, w, h, DXGI_FORMAT_R8_UNORM, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, s->readY);
+    if (SUCCEEDED(hr)) hr = CreateTexture(device, w / 2, h / 2, DXGI_FORMAT_R8G8_UNORM, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, s->readUV);
+    if (SUCCEEDED(hr)) hr = device->CreateRenderTargetView(s->y.Get(), nullptr, &s->targetY);
+    if (SUCCEEDED(hr)) hr = device->CreateRenderTargetView(s->uv.Get(), nullptr, &s->targetUV);
+    if (FAILED(hr)) return hr;
+    result = s.get();
+    m_smalls.push_back(std::move(s));
+    return S_OK;
+}
+
+HRESULT VideoEffects::ReadSmall(const DecodedFrame& frame, UINT w, UINT h, std::vector<uint8_t>& nv12)
+{
+    nv12.clear();
+    if (!m_ready) return E_UNEXPECTED;
+    if (frame.width < 2 || frame.height < 2 || w < 2 || h < 2 || w % 2 || h % 2) return E_INVALIDARG;
+    Small* s = nullptr;
+    HRESULT hr = Upload(frame);
+    if (SUCCEEDED(hr)) hr = EnsureSmall(w, h, s);
+    if (FAILED(hr)) return hr;
+
+    ID3D11DeviceContext* context = m_gpu->Context();
+    ShrinkConstants c{};
+    c.uvScale[0] = static_cast<float>(frame.width) / m_inW;
+    c.uvScale[1] = static_cast<float>(frame.height) / m_inH;
+    c.texel[0] = 1.0f / m_inW;
+    c.texel[1] = 1.0f / m_inH;
+    c.size[0] = static_cast<float>(w);
+    c.size[1] = static_cast<float>(h);
+    context->UpdateSubresource(m_shrinkConstants.Get(), 0, nullptr, &c, 0, 0);
+
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->IASetInputLayout(nullptr);
+    context->VSSetShader(m_vs.Get(), nullptr, 0);
+    ID3D11Buffer* buffers[] = { m_shrinkConstants.Get() };
+    context->PSSetConstantBuffers(0, 1, buffers);
+    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get() };
+    context->PSSetShaderResources(0, ARRAYSIZE(views), views);
+    ID3D11SamplerState* samplers[] = { m_sampler.Get() };
+    context->PSSetSamplers(0, 1, samplers);
+    context->RSSetState(nullptr);
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+    context->OMSetDepthStencilState(nullptr, 0);
+    auto draw = [&](ID3D11RenderTargetView* target, ID3D11PixelShader* shader, UINT width, UINT height) {
+        D3D11_VIEWPORT viewport{ 0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1 };
+        context->OMSetRenderTargets(1, &target, nullptr);
+        context->RSSetViewports(1, &viewport);
+        context->PSSetShader(shader, nullptr, 0);
+        context->Draw(3, 0);
+    };
+    draw(s->targetY.Get(), m_shrinkY.Get(), w, h);
+    draw(s->targetUV.Get(), m_shrinkUV.Get(), w / 2, h / 2);
+    ID3D11RenderTargetView* none[] = { nullptr };
+    context->OMSetRenderTargets(1, none, nullptr);
+    ID3D11ShaderResourceView* noViews[ARRAYSIZE(views)] = {};
+    context->PSSetShaderResources(0, ARRAYSIZE(noViews), noViews);
+    context->CopyResource(s->readY.Get(), s->y.Get());
+    context->CopyResource(s->readUV.Get(), s->uv.Get());
+
+    std::vector<uint8_t> pixels(size_t(w) * h * 3 / 2);
+    auto read = [&](ID3D11Texture2D* texture, uint8_t* to, UINT rows) {
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        const HRESULT result = context->Map(texture, 0, D3D11_MAP_READ, 0, &mapped);
+        if (FAILED(result)) return result;
+        for (UINT y = 0; y < rows; ++y) memcpy(to + size_t(y) * w, static_cast<const uint8_t*>(mapped.pData) + size_t(y) * mapped.RowPitch, w);
+        context->Unmap(texture, 0);
+        return S_OK;
+    };
+    hr = read(s->readY.Get(), pixels.data(), h);
+    if (SUCCEEDED(hr)) hr = read(s->readUV.Get(), pixels.data() + size_t(w) * h, h / 2);
+    if (SUCCEEDED(hr)) nv12 = std::move(pixels);
+    return hr;
 }

@@ -7,6 +7,8 @@
 #include <wrl/client.h>
 #include <functional>
 #include <future>
+#include <memory>
+#include <vector>
 
 class GpuDevice;
 
@@ -27,6 +29,8 @@ public:
     // The moving frame is still being prepared; pictures don't show it yet.
     bool IsFrameLoading() const { return m_frameCompiling.valid(); }
     HRESULT Process(const DecodedFrame& frame, const FrameParams& params, const OutputCallback& onOutput);
+    // The whole picture shrunk to w x h (even sizes), stretched if its shape differs: NV12 without gaps.
+    HRESULT ReadSmall(const DecodedFrame& frame, UINT w, UINT h, std::vector<uint8_t>& nv12);
 
 private:
     HRESULT CreateOutputs(UINT width, UINT height);
@@ -40,6 +44,13 @@ private:
     HRESULT EnsureOverlay(const OverlayImage* image);
     // Draws the moving frame into m_frameView. If that fails, the picture is shown without it.
     bool DrawFrame(const AnimatedFrame& frame);
+    struct Small
+    {
+        UINT w = 0, h = 0;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> y, uv, readY, readUV;
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> targetY, targetUV;
+    };
+    HRESULT EnsureSmall(UINT w, UINT h, Small*& result);
     HRESULT EnsureLut(const std::shared_ptr<const ColorLut>& lut);
 
     GpuDevice* m_gpu = nullptr;
@@ -86,6 +97,11 @@ private:
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_frameTarget;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_frameView;
     UINT m_frameW = 0, m_frameH = 0;
+
+    std::vector<std::unique_ptr<Small>> m_smalls; // one per size that was asked for
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_shrinkY;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_shrinkUV;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_shrinkConstants;
 
     UINT m_badgeFor = 0; // output height m_badgeView was drawn for
     UINT m_badgeW = 0, m_badgeH = 0;
