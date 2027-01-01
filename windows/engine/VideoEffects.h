@@ -36,6 +36,7 @@ private:
     HRESULT CreateOutputs(UINT width, UINT height);
     HRESULT EnsureInput(UINT width, UINT height);
     HRESULT Upload(const DecodedFrame& frame);
+    HRESULT FixColors(); // BT.601 to BT.709
     HRESULT EnsureBadge();
     HRESULT EnsureBackground(const std::shared_ptr<const BackgroundImage>& image);
     HRESULT UploadOutline(const Outline& outline);
@@ -68,6 +69,14 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_inputUpload; // NV12 staging for software-decoded frames
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_inputY;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_inputUV;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_sourceY;  // what the shaders read: the input, or the
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_sourceUV; // corrected copy below
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_fixY;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_fixUV;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_fixedTargetY; // as large as the input
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_fixedTargetUV;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_fixedY;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_fixedUV;
 
     std::shared_ptr<const ColorLut> m_lut; // the table m_lutView holds
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_lutView;

@@ -3,7 +3,9 @@
 #include "Engine.h"
 
 #include <ws2tcpip.h>
+#include <avrt.h>
 #include <mfapi.h>
+#include <mferror.h>
 
 #include <algorithm>
 #include <chrono>
@@ -30,6 +32,8 @@ namespace
     constexpr uint8_t MaxFacesPerMessage = 8;
     constexpr ULONGLONG OutlineExpectedMs = 3000;
     constexpr ULONGLONG AudioMaxAgeMs = 1000;
+    constexpr wchar_t WebcamAddress[] = L"webcam";
+    constexpr DWORD WebcamTimeoutMs = 5000;
 
     template <size_t N>
     void CopyString(wchar_t (&dst)[N], const std::wstring& src)
@@ -123,6 +127,7 @@ HRESULT Engine::Initialize()
     }
 
     m_browser.Start();
+    m_webcams.Start(m_webcamDevices.list);
     m_stopping = false;
     m_worker = std::thread([this] { WorkerLoop(); });
     m_initialized = true;
@@ -399,16 +404,13 @@ void Engine::Shutdown()
         m_stopping = true;
         m_hasTarget = false;
         ++m_generation;
-        if (m_socket != INVALID_SOCKET)
-        {
-            closesocket(m_socket);
-            m_socket = INVALID_SOCKET;
-        }
+        CloseConnectionLocked();
     }
     m_cv.notify_all();
     if (m_worker.joinable()) m_worker.join();
     if (m_cameraThread.joinable()) m_cameraThread.join();
     m_browser.Stop();
+    m_webcams.Stop();
 
     if (m_camera)
     {
@@ -425,22 +427,51 @@ void Engine::Shutdown()
     m_initialized = false;
 }
 
+// Ends what the worker thread is waiting for. Call with m_lock held.
+void Engine::CloseConnectionLocked()
+{
+    if (m_socket != INVALID_SOCKET)
+    {
+        closesocket(m_socket);
+        m_socket = INVALID_SOCKET;
+    }
+    if (m_webcam) m_webcam->Cancel();
+}
+
 void Engine::Connect(const std::wstring& name, const std::wstring& address, uint16_t port)
 {
     {
         std::lock_guard lock(m_lock);
         m_hasTarget = true;
+        m_targetIsWebcam = false;
         m_targetName = name;
         m_targetAddress = address;
         m_targetPort = port;
         ++m_generation;
-        if (m_socket != INVALID_SOCKET)
-        {
-            closesocket(m_socket);
-            m_socket = INVALID_SOCKET;
-        }
+        CloseConnectionLocked();
     }
     m_cv.notify_all();
+}
+
+void Engine::ConnectWebcam(const Webcam& webcam)
+{
+    {
+        std::lock_guard lock(m_lock);
+        m_hasTarget = true;
+        m_targetIsWebcam = true;
+        m_targetName = webcam.name;
+        m_targetAddress = WebcamAddress;
+        m_targetWebcamId = webcam.id;
+        ++m_generation;
+        CloseConnectionLocked();
+    }
+    m_cv.notify_all();
+}
+
+std::optional<Webcam> Engine::ConnectedWebcam()
+{
+    std::lock_guard lock(m_lock);
+    return m_connectedWebcam;
 }
 
 void Engine::Disconnect()
@@ -449,11 +480,7 @@ void Engine::Disconnect()
         std::lock_guard lock(m_lock);
         m_hasTarget = false;
         ++m_generation;
-        if (m_socket != INVALID_SOCKET)
-        {
-            closesocket(m_socket);
-            m_socket = INVALID_SOCKET;
-        }
+        CloseConnectionLocked();
         m_state = VELVET_STATE_IDLE;
         m_message = L"Disconnected";
     }
@@ -488,6 +515,7 @@ void Engine::GetStatus(VELVET_STATUS* status)
         CopyString(result.deviceName, m_hasTarget ? m_targetName : std::wstring());
         CopyString(result.address, m_hasTarget ? m_targetAddress : std::wstring());
         CopyString(result.decoder, m_decoder);
+        result.source = m_hasTarget && m_targetIsWebcam ? 1 : 0;
         CopyString(result.message, m_message);
         result.camera = !m_camera ? VELVET_CAMERA_UNAVAILABLE : VELVET_CAMERA_READY;
         result.faces = m_faces;
@@ -518,6 +546,26 @@ void Engine::WorkerLoop()
         }
 
         const uint64_t generation = m_generation;
+        std::wstring reason;
+        if (m_targetIsWebcam)
+        {
+            const Webcam wanted{ m_targetName, m_targetWebcamId };
+            auto reader = std::make_shared<WebcamReader>(m_webcamDevices);
+            m_webcam = reader;
+            m_state = VELVET_STATE_CONNECTING;
+            m_message = L"Opening " + wanted.name + L"…";
+            lock.unlock();
+            reason = StreamWebcam(*reader, wanted, generation);
+            reader->Close();
+            lock.lock();
+            m_webcam.reset();
+            m_connectedWebcam.reset();
+            ResetStatsLocked();
+            m_writer.ClearPreview();
+            if (generation != m_generation || m_stopping) continue;
+            EndConnectionLocked(lock, reason, generation);
+            continue;
+        }
         const bool usb = m_targetAddress == usbmux::Address;
         if (!usb && !m_targetName.empty())
         {
@@ -537,7 +585,6 @@ void Engine::WorkerLoop()
         m_state = VELVET_STATE_CONNECTING;
         m_message = usb ? L"Connecting over the cable…" : L"Connecting to " + address + L"…";
 
-        std::wstring reason;
         lock.unlock();
         SOCKET s = usb ? usbmux::Connect(port, reason) : ConnectSocket(address, port);
         if (s != INVALID_SOCKET) TuneSocket(s);
@@ -571,19 +618,76 @@ void Engine::WorkerLoop()
             if (generation != m_generation) continue; // user disconnected or picked another phone
         }
 
-        if (!m_autoReconnect)
-        {
-            m_hasTarget = false;
-            m_state = VELVET_STATE_IDLE;
-            m_message = reason;
-            continue;
-        }
-        m_state = VELVET_STATE_RECONNECTING;
-        m_message = reason + L" Retrying…";
-        m_cv.wait_for(lock, ReconnectDelay, [&] { return m_stopping || generation != m_generation; });
+        EndConnectionLocked(lock, reason, generation);
     }
     lock.unlock();
     CoUninitialize();
+}
+
+// After a connection was lost or failed: gives up, or waits before the next attempt.
+void Engine::EndConnectionLocked(std::unique_lock<std::mutex>& lock, const std::wstring& reason, uint64_t generation)
+{
+    if (!m_autoReconnect)
+    {
+        m_hasTarget = false;
+        m_state = VELVET_STATE_IDLE;
+        m_message = reason;
+        return;
+    }
+    m_state = VELVET_STATE_RECONNECTING;
+    m_message = reason + L" Retrying…";
+    m_cv.wait_for(lock, ReconnectDelay, [&] { return m_stopping || generation != m_generation; });
+}
+
+// Shows a webcam's pictures until it fails or the user wants something else. Returns what to tell the user.
+std::wstring Engine::StreamWebcam(WebcamReader& reader, const Webcam& wanted, uint64_t generation)
+{
+    const auto webcam = FindWebcam(m_webcamDevices.list(), wanted);
+    if (!webcam) return WebcamMessage(HRESULT_FROM_WIN32(ERROR_NOT_FOUND), wanted.name);
+
+    GpuDevice* gpu = m_hardwareDecode && m_effects.IsReady() ? m_gpu.get() : nullptr;
+    vcam::CameraFormat format = CaptureFormat();
+    HRESULT hr = reader.Open(webcam->id, format, gpu);
+    if (FAILED(hr)) return WebcamMessage(hr, webcam->name);
+
+    // Without this, single pictures take many times longer while the PC is busy.
+    DWORD task = 0;
+    HANDLE priority = AvSetMmThreadCharacteristicsW(L"Capture", &task);
+    {
+        std::lock_guard color(m_colorLock);
+        m_outlineExpectedSince = 0;
+    }
+    PictureFeed feed(*this, [&](const DecodedFrame& frame, const H264Decoder::FrameCallback& use) { reader.ReadBack(frame, use); });
+    bool first = true;
+    while (SUCCEEDED(hr))
+    {
+        if (const vcam::CameraFormat now = CaptureFormat(); !(now == format))
+        {
+            format = now;
+            if (reader.WouldChange(format))
+            {
+                hr = reader.Open(webcam->id, format, gpu);
+                if (FAILED(hr)) break;
+            }
+        }
+        hr = reader.Next(WebcamTimeoutMs, [&](const DecodedFrame& frame) {
+            if (first)
+            {
+                std::lock_guard lock(m_lock);
+                if (generation != m_generation) return;
+                m_hardwareActive = false;
+                m_decoder = L"Webcam";
+                m_connectedWebcam = webcam;
+                m_state = VELVET_STATE_STREAMING;
+                m_message = L"Connected";
+                first = false;
+            }
+            feed.Show(frame, nullptr);
+        });
+        feed.Report(0);
+    }
+    if (priority) AvRevertMmThreadCharacteristics(priority);
+    return WebcamMessage(hr, webcam->name);
 }
 
 std::wstring Engine::Stream(SOCKET s)
@@ -715,6 +819,19 @@ VELVET_API void __stdcall VELVET_Connect(const wchar_t* name, const wchar_t* add
     TheEngine().Connect(name ? name : L"", address ? address : L"", port);
 }
 
+VELVET_API void __stdcall VELVET_ConnectWebcam(const wchar_t* name, const wchar_t* id)
+{
+    TheEngine().ConnectWebcam({ name ? name : L"", id ? id : L"" });
+}
+VELVET_API BOOL __stdcall VELVET_GetConnectedWebcam(VELVET_WEBCAM* webcam)
+{
+    const auto connected = TheEngine().ConnectedWebcam();
+    if (!webcam || !connected) return FALSE;
+    *webcam = {};
+    CopyString(webcam->name, connected->name);
+    CopyString(webcam->id, connected->id);
+    return TRUE;
+}
 VELVET_API void __stdcall VELVET_Disconnect() { TheEngine().Disconnect(); }
 VELVET_API void __stdcall VELVET_SetAutoReconnect(BOOL enabled) { TheEngine().SetAutoReconnect(enabled != FALSE); }
 VELVET_API void __stdcall VELVET_SetHardwareDecode(BOOL enabled) { TheEngine().SetHardwareDecode(enabled != FALSE); }
@@ -827,6 +944,17 @@ VELVET_API int32_t __stdcall VELVET_GetDevices(VELVET_DEVICE* devices, int32_t c
     return TheEngine().GetDevices(devices, devices ? capacity : 0);
 }
 
+VELVET_API int32_t __stdcall VELVET_GetWebcams(VELVET_WEBCAM* webcams, int32_t capacity)
+{
+    const auto list = TheEngine().Webcams();
+    for (int32_t i = 0; webcams && i < capacity && i < static_cast<int32_t>(list.size()); ++i)
+    {
+        webcams[i] = {};
+        CopyString(webcams[i].name, list[i].name);
+        CopyString(webcams[i].id, list[i].id);
+    }
+    return static_cast<int32_t>(list.size());
+}
 VELVET_API void __stdcall VELVET_RefreshDevices() { TheEngine().RefreshDevices(); }
 
 VELVET_API void __stdcall VELVET_GetStatus(VELVET_STATUS* status)

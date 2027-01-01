@@ -50,9 +50,14 @@ add_library(VelvetEngine SHARED
     engine/UsbMux.h
     engine/VideoEffects.cpp
     engine/VideoEffects.h
+    engine/WebcamChoice.h
+    engine/WebcamList.cpp
+    engine/WebcamList.h
+    engine/WebcamReader.cpp
+    engine/WebcamReader.h
     common/SharedFrame.h)
 target_compile_definitions(VelvetEngine PRIVATE VELVET_EXPORTS)
-target_link_libraries(VelvetEngine PRIVATE mfplat mfuuid mfsensorgroup wmcodecdspuuid windowscodecs d3d11 dxgi d3dcompiler gdiplus ws2_32 dnsapi ole32 advapi32 avrt propsys)
+target_link_libraries(VelvetEngine PRIVATE mf mfreadwrite mfplat mfuuid mfsensorgroup wmcodecdspuuid windowscodecs d3d11 dxgi d3dcompiler gdiplus ws2_32 dnsapi ole32 advapi32 avrt propsys)
 
 # Command-line front end (the WPF desktop app in desktop/ is the main UI).
 add_executable(VelvetCli cli/main.cpp)

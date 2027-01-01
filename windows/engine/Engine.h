@@ -12,8 +12,10 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "VelvetEngine.h"
 #include "DeviceBrowser.h"
@@ -22,6 +24,8 @@
 #include "GpuDevice.h"
 #include "MicOutput.h"
 #include "VideoEffects.h"
+#include "WebcamList.h"
+#include "WebcamReader.h"
 
 class Engine
 {
@@ -33,7 +37,10 @@ public:
     void Shutdown();
 
     void Connect(const std::wstring& name, const std::wstring& address, uint16_t port);
+    void ConnectWebcam(const Webcam& webcam);
+    std::optional<Webcam> ConnectedWebcam();
     void Disconnect();
+    void UseWebcams(WebcamDevices devices) { m_webcamDevices = std::move(devices); } // for tests; before Initialize
     void SetAutoReconnect(bool enabled) { m_autoReconnect = enabled; }
     void SetHardwareDecode(bool enabled) { m_hardwareDecode = enabled; }
     void SetTransform(bool mirror, bool rotate180)
@@ -102,6 +109,7 @@ public:
     void GetMicrophone(VELVET_MIC* mic);
 
     int32_t GetDevices(VELVET_DEVICE* devices, int32_t capacity);
+    std::vector<Webcam> Webcams() { return m_webcams.Snapshot(); }
     void RefreshDevices() { m_browser.Refresh(); }
     void GetStatus(VELVET_STATUS* status);
     int64_t GetPreview(uint8_t* bgra, int32_t stride, int64_t last) { return m_writer.CopyPreview(bgra, stride, last); }
@@ -109,6 +117,9 @@ public:
 private:
     void WorkerLoop();
     std::wstring Stream(SOCKET s);
+    std::wstring StreamWebcam(WebcamReader& reader, const Webcam& wanted, uint64_t generation);
+    void CloseConnectionLocked();
+    void EndConnectionLocked(std::unique_lock<std::mutex>& lock, const std::wstring& reason, uint64_t generation);
     void ResetStatsLocked();
     static uint64_t Pack(const vcam::CameraFormat& format)
     {
@@ -141,6 +152,12 @@ private:
     uint16_t m_targetPort = 0;
     uint64_t m_generation = 0;
     SOCKET m_socket = INVALID_SOCKET;
+    bool m_targetIsWebcam = false; // then its name is also m_targetName
+    std::wstring m_targetWebcamId;
+    std::shared_ptr<WebcamReader> m_webcam;   // while one is being opened or used
+    std::optional<Webcam> m_connectedWebcam;  // once it sends pictures
+    WebcamDevices m_webcamDevices;
+    WebcamList m_webcams;
 
     std::atomic<bool> m_autoReconnect{ true };
     std::atomic<bool> m_hardwareDecode{ true };

@@ -72,6 +72,22 @@ inline std::optional<Webcam> FindWebcam(const std::vector<Webcam>& present, cons
     return found;
 }
 
+// Velvet's own camera: it would show its own picture.
+inline bool IsOwnCamera(const Webcam& w)
+{
+    return _wcsnicmp(w.id.c_str(), L"\\\\?\\swd#", 8) == 0 && wcsncmp(w.name.c_str(), vcam::FriendlyName, wcslen(vcam::FriendlyName)) == 0;
+}
+
+// A camera has one ID per group it's in: \\?\<device>#{<group>}\<camera>. Only the group may differ; one
+// device can have a normal and an infrared camera.
+inline bool IsSameDevice(const std::wstring& a, const std::wstring& b)
+{
+    const size_t group = a.rfind(L"#{");
+    if (group == std::wstring::npos || group != b.rfind(L"#{") || _wcsnicmp(a.c_str(), b.c_str(), group) != 0) return false;
+    const size_t endA = a.find(L'}', group), endB = b.find(L'}', group);
+    return endA != std::wstring::npos && endB != std::wstring::npos && _wcsicmp(a.c_str() + endA, b.c_str() + endB) == 0;
+}
+
 inline std::wstring WebcamMessage(HRESULT error, const std::wstring& name)
 {
     switch (error)

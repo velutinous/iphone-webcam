@@ -388,6 +388,26 @@ float2 PS_UV(VSOut i) : SV_Target
     };
 
     // Averages 4 x 4 places per pixel, so that thin lines don't flicker in the small picture.
+    // Colours of webcams: BT.601 to BT.709, both 16-235. Grey stays as it is.
+    const char FixSource[] = R"hlsl(
+Texture2D<float>  InY  : register(t0);
+Texture2D<float2> InUV : register(t1);
+SamplerState Linear : register(s0);
+struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+
+float PS_Y(VSOut v) : SV_Target
+{
+    float2 c = InUV.SampleLevel(Linear, v.uv, 0) - 128.0 / 255;
+    return InY.Load(int3(v.pos.xy, 0)) - dot(c, float2(0.115550, 0.207938));
+}
+
+float2 PS_UV(VSOut v) : SV_Target
+{
+    float2 c = InUV.Load(int3(v.pos.xy, 0)) - 128.0 / 255;
+    return float2(dot(c, float2(1.018640, 0.114618)), dot(c, float2(0.075049, 1.025327))) + 128.0 / 255;
+}
+)hlsl";
+
     const char ShrinkSource[] = R"hlsl(
 Texture2D<float>  InY  : register(t0);
 Texture2D<float2> InUV : register(t1);
@@ -523,6 +543,10 @@ HRESULT VideoEffects::EnsureInput(UINT width, UINT height)
     m_inputY.Reset();
     m_inputUV.Reset();
     m_inputUpload.Reset();
+    m_fixedTargetY.Reset();
+    m_fixedTargetUV.Reset();
+    m_fixedY.Reset();
+    m_fixedUV.Reset();
 
     HRESULT hr = CreateTexture(device, width, height, DXGI_FORMAT_NV12, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, m_input);
     if (FAILED(hr)) return hr;
@@ -553,6 +577,9 @@ HRESULT VideoEffects::Upload(const DecodedFrame& frame)
         HRESULT hr = EnsureInput(desc.Width, desc.Height);
         if (FAILED(hr)) return hr;
         context->CopySubresourceRegion(m_input.Get(), 0, 0, 0, 0, frame.texture, frame.subresource, nullptr);
+        if (frame.bt601) return FixColors();
+        m_sourceY = m_inputY;
+        m_sourceUV = m_inputUV;
         return S_OK;
     }
 
@@ -576,6 +603,62 @@ HRESULT VideoEffects::Upload(const DecodedFrame& frame)
         memcpy(dstUV + static_cast<size_t>(y) * mapped.RowPitch, frame.uv + static_cast<LONG_PTR>(y) * frame.pitch, frame.width);
     context->Unmap(m_inputUpload.Get(), 0);
     context->CopyResource(m_input.Get(), m_inputUpload.Get());
+    m_sourceY = m_inputY;
+    m_sourceUV = m_inputUV;
+    return S_OK;
+}
+
+HRESULT VideoEffects::FixColors()
+{
+    ID3D11Device* device = m_gpu->Device();
+    HRESULT hr = S_OK;
+    if (!m_fixUV)
+    {
+        ComPtr<ID3DBlob> y, uv;
+        hr = Compile(FixSource, "PS_Y", "ps_5_0", y);
+        if (SUCCEEDED(hr)) hr = Compile(FixSource, "PS_UV", "ps_5_0", uv);
+        if (SUCCEEDED(hr)) hr = device->CreatePixelShader(y->GetBufferPointer(), y->GetBufferSize(), nullptr, &m_fixY);
+        if (SUCCEEDED(hr)) hr = device->CreatePixelShader(uv->GetBufferPointer(), uv->GetBufferSize(), nullptr, &m_fixUV);
+    }
+    if (SUCCEEDED(hr) && !m_fixedUV)
+    {
+        constexpr UINT Bind = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        ComPtr<ID3D11Texture2D> y, uv;
+        hr = CreateTexture(device, m_inW, m_inH, DXGI_FORMAT_R8_UNORM, D3D11_USAGE_DEFAULT, Bind, 0, y);
+        if (SUCCEEDED(hr)) hr = CreateTexture(device, m_inW / 2, m_inH / 2, DXGI_FORMAT_R8G8_UNORM, D3D11_USAGE_DEFAULT, Bind, 0, uv);
+        if (SUCCEEDED(hr)) hr = device->CreateRenderTargetView(y.Get(), nullptr, &m_fixedTargetY);
+        if (SUCCEEDED(hr)) hr = device->CreateRenderTargetView(uv.Get(), nullptr, &m_fixedTargetUV);
+        if (SUCCEEDED(hr)) hr = device->CreateShaderResourceView(y.Get(), nullptr, &m_fixedY);
+        if (SUCCEEDED(hr)) hr = device->CreateShaderResourceView(uv.Get(), nullptr, &m_fixedUV);
+    }
+    if (FAILED(hr)) return hr;
+
+    ID3D11DeviceContext* context = m_gpu->Context();
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->IASetInputLayout(nullptr);
+    context->VSSetShader(m_vs.Get(), nullptr, 0);
+    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get() };
+    context->PSSetShaderResources(0, ARRAYSIZE(views), views);
+    ID3D11SamplerState* samplers[] = { m_sampler.Get() };
+    context->PSSetSamplers(0, 1, samplers);
+    context->RSSetState(nullptr);
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+    context->OMSetDepthStencilState(nullptr, 0);
+    auto draw = [&](ID3D11RenderTargetView* target, ID3D11PixelShader* shader, UINT width, UINT height) {
+        D3D11_VIEWPORT viewport{ 0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1 };
+        context->OMSetRenderTargets(1, &target, nullptr);
+        context->RSSetViewports(1, &viewport);
+        context->PSSetShader(shader, nullptr, 0);
+        context->Draw(3, 0);
+    };
+    draw(m_fixedTargetY.Get(), m_fixY.Get(), m_inW, m_inH);
+    draw(m_fixedTargetUV.Get(), m_fixUV.Get(), m_inW / 2, m_inH / 2);
+    ID3D11RenderTargetView* none[] = { nullptr };
+    context->OMSetRenderTargets(1, none, nullptr);
+    ID3D11ShaderResourceView* noViews[ARRAYSIZE(views)] = {};
+    context->PSSetShaderResources(0, ARRAYSIZE(noViews), noViews);
+    m_sourceY = m_fixedY;
+    m_sourceUV = m_fixedUV;
     return S_OK;
 }
 
@@ -1024,7 +1107,7 @@ HRESULT VideoEffects::Process(const DecodedFrame& frame, const FrameParams& para
     context->VSSetShader(m_vs.Get(), nullptr, 0);
     ID3D11Buffer* buffers[] = { m_constants.Get() };
     context->PSSetConstantBuffers(0, 1, buffers);
-    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get(), m_lutView.Get(), m_badgeView.Get(),
+    ID3D11ShaderResourceView* views[] = { m_sourceY.Get(), m_sourceUV.Get(), m_lutView.Get(), m_badgeView.Get(),
                                           m_backgroundView.Get(), m_outlineView.Get(), m_shapeView.Get(), m_overlayView.Get(), m_frameView.Get() };
     context->PSSetShaderResources(0, ARRAYSIZE(views), views);
     ID3D11SamplerState* samplers[] = { m_sampler.Get() };
@@ -1132,7 +1215,7 @@ HRESULT VideoEffects::ReadSmall(const DecodedFrame& frame, UINT w, UINT h, std::
     context->VSSetShader(m_vs.Get(), nullptr, 0);
     ID3D11Buffer* buffers[] = { m_shrinkConstants.Get() };
     context->PSSetConstantBuffers(0, 1, buffers);
-    ID3D11ShaderResourceView* views[] = { m_inputY.Get(), m_inputUV.Get() };
+    ID3D11ShaderResourceView* views[] = { m_sourceY.Get(), m_sourceUV.Get() };
     context->PSSetShaderResources(0, ARRAYSIZE(views), views);
     ID3D11SamplerState* samplers[] = { m_sampler.Get() };
     context->PSSetSamplers(0, 1, samplers);
