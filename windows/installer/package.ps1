@@ -18,6 +18,12 @@ $distDir = Join-Path $windowsDir 'build\dist'
 if (-not (Test-Path (Join-Path $appDir 'Velvet.exe'))) {
     throw "No build found in $appDir. Run: windows\build.cmd $Arch $Version"
 }
+$needed = 'VelvetEngine.dll', 'VelvetSource.dll', 'onnxruntime.dll', 'person.onnx', 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll',
+    'licences\ONNX Runtime.txt', 'licences\ONNX Runtime third-party notices.txt', 'licences\MediaPipe.txt'
+if ($Arch -eq 'x64') { $needed += 'vcruntime140_1.dll' }
+foreach ($file in $needed) {
+    if (-not (Test-Path (Join-Path $appDir $file))) { throw "$file is missing from $appDir." }
+}
 New-Item -ItemType Directory -Force $distDir | Out-Null
 
 # Setup .exe

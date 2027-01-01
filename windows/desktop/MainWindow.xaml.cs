@@ -33,6 +33,7 @@ public partial class MainWindow : FluentWindow
     internal MainWindow(AppController controller)
     {
         InitializeComponent();
+        PickOnly.Apply(DeviceCombo);
         _controller = controller;
         ThemeService.Register(this);
 
@@ -40,7 +41,7 @@ public partial class MainWindow : FluentWindow
         _preview = new WriteableBitmap(Engine.PreviewWidth, Engine.PreviewHeight, 96, 96, PixelFormats.Bgra32, null);
         PreviewImage.Source = _preview;
 
-        AddStatusTile("phone", SymbolRegular.Phone24, "Phone");
+        AddStatusTile("phone", SymbolRegular.Phone24, "Device");
         AddStatusTile("resolution", SymbolRegular.SlideSize24, "Resolution");
         AddStatusTile("fps", SymbolRegular.TopSpeed24, "Frame rate");
         AddStatusTile("bitrate", SymbolRegular.DataUsage24, "Bitrate");
@@ -61,7 +62,7 @@ public partial class MainWindow : FluentWindow
         CameraInfoBar.IsOpen = controller.CameraError != null;
         CameraInfoBar.Message = controller.DevMode
             ? "Development instance (--dev): the virtual camera isn't registered."
-            : "Other apps can't see the iPhone yet. Reinstall Velvet (Windows 11 is required). " +
+            : "Other apps can't see Velvet yet. Reinstall Velvet (Windows 11 is required). " +
               $"Details: {controller.CameraError}";
 
         IsVisibleChanged += (_, _) => UpdatePreviewHook();
@@ -189,6 +190,7 @@ public partial class MainWindow : FluentWindow
     {
         EngineStatus s = _controller.Status;
         bool streaming = s.State == ConnectionState.Streaming && s.Width > 0;
+        bool webcam = s.Source == SourceKind.Webcam;
 
         // Device card
         (string state, string dotKey) = s.State switch
@@ -199,7 +201,9 @@ public partial class MainWindow : FluentWindow
             _ => ("Not connected", "TextFillColorSecondaryBrush"),
         };
         string phone = !string.IsNullOrEmpty(s.DeviceName) ? s.DeviceName : s.Address;
-        DeviceTitle.Text = string.IsNullOrEmpty(phone) ? "No iPhone" : phone;
+        DeviceTitle.Text = string.IsNullOrEmpty(phone) ? "No camera" : phone;
+        DeviceIcon.Symbol = webcam ? SymbolRegular.Camera24 : SymbolRegular.Phone24;
+        PicturePanel.Visibility = webcam ? Visibility.Collapsed : Visibility.Visible;
         StateText.Text = state;
         StateDot.Fill = ResourceBrush(dotKey);
         // Details ("Can't reach ...") go into a tooltip and the preview overlay, so the panel layout never shifts.
@@ -209,7 +213,7 @@ public partial class MainWindow : FluentWindow
         ConnectToggleButton.Icon = new SymbolIcon { Symbol = active ? SymbolRegular.PlugDisconnected24 : SymbolRegular.PlugConnected24 };
         ConnectToggleButton.ToolTip = active ? "Disconnect" : "Connect";
         System.Windows.Automation.AutomationProperties.SetName(ConnectToggleButton, active ? "Disconnect" : "Connect");
-        ConnectToggleButton.IsEnabled = active || DeviceCombo.SelectedItem != null || !string.IsNullOrEmpty(Settings.LastAddress);
+        ConnectToggleButton.IsEnabled = active || DeviceCombo.SelectedItem != null || Settings.HasLastDevice;
 
         UpdateDevices(s);
 
@@ -225,10 +229,10 @@ public partial class MainWindow : FluentWindow
         UpdateFormatButton(s, streaming);
 
         // Status panel
-        SetStatus("phone", string.IsNullOrEmpty(phone) ? "—" : string.IsNullOrEmpty(s.DeviceName) ? s.Address : $"{s.DeviceName} ({(s.Address == DeviceItem.Cable.Address ? "USB" : s.Address)})");
+        SetStatus("phone", string.IsNullOrEmpty(phone) ? "—" : webcam ? phone : string.IsNullOrEmpty(s.DeviceName) ? s.Address : $"{s.DeviceName} ({(s.Address == DeviceItem.Cable.Address ? "USB" : s.Address)})");
         SetStatus("resolution", streaming ? $"{s.Width} × {s.Height}" : "—");
         SetStatus("fps", streaming ? $"{s.Fps} fps" : "—");
-        SetStatus("bitrate", streaming ? $"{s.BitrateKbps / 1000.0:0.0} Mbit/s" : "—");
+        SetStatus("bitrate", streaming && !webcam ? $"{s.BitrateKbps / 1000.0:0.0} Mbit/s" : "—");
         SetStatus("decoder", streaming && !string.IsNullOrEmpty(s.Decoder)
             ? (s.HardwareDecode != 0 ? $"GPU · {s.Decoder}" : s.Decoder) : "—");
         SetStatus("camera", s.Camera switch
@@ -237,16 +241,24 @@ public partial class MainWindow : FluentWindow
             CameraState.Ready => "Ready (not in use)",
             _ => "Not available",
         }, s.Camera == CameraState.Unavailable ? ResourceBrush("SystemFillColorCriticalBrush") : null);
-        SetStatus("faces", !streaming ? "—" : s.Faces < 0 ? "Not sent by this iPhone app" : s.Faces == 0 ? "None" : s.Faces.ToString());
+        SetStatus("faces", !streaming ? "—" : s.Faces < 0 ? (webcam ? "Not available on this PC" : "Not sent by this iPhone app") : s.Faces == 0 ? "None" : s.Faces.ToString());
 
         // Effects
         EffectsInfoBar.IsOpen = s.EffectsAvailable == 0;
         bool effects = s.EffectsAvailable != 0;
-        OutlineInfoBar.Message = Settings.Background.Length > 0
+        OutlineInfoBar.Title = webcam ? "Can't find you in the picture" : "Update Velvet on your iPhone";
+        OutlineInfoBar.Message = webcam
+            ? Settings.Background.Length > 0 || Settings.BlurBackground
+                ? "Reinstall Velvet to fix this. Until then your room stays hidden."
+                : "Reinstall Velvet to use the studio light."
+            : Settings.Background.Length > 0
             ? "This version can't find you in the picture yet, so people only see the background."
             : "This version can't find you in the picture yet, so the studio light can't shine on you.";
         OutlineInfoBar.IsOpen = streaming && effects && Engine.IsOutlineMissing();
-        AutoFrameSwitch.IsEnabled = RetouchSwitch.IsEnabled = FrameOnceButton.IsEnabled = ResetFramingButton.IsEnabled = effects;
+        SlowInfoBar.IsOpen = streaming && webcam && Engine.IsEffectTooSlow();
+        RetouchSwitch.IsEnabled = effects;
+        bool noFaces = streaming && webcam && s.Faces < 0; // this PC can't look for them
+        AutoFrameSwitch.IsEnabled = ResetFramingButton.IsEnabled = effects && !noFaces;
         if (AutoFrameSwitch.IsChecked != Settings.AutoFraming)
         {
             // "Frame me" / "Reset" turn following off.
@@ -254,11 +266,11 @@ public partial class MainWindow : FluentWindow
             AutoFrameSwitch.IsChecked = Settings.AutoFraming;
             _initializing = false;
         }
-        FrameOnceButton.IsEnabled = effects && streaming && s.Faces != 0;
+        FrameOnceButton.IsEnabled = effects && streaming && s.Faces != 0 && !noFaces;
         UpdateEffectControls();
         FaceStatus.Visibility = streaming ? Visibility.Visible : Visibility.Hidden; // keep its space
         string faces = s.Faces == 0 ? "No face detected" : s.Faces == 1 ? "Face detected" : $"{s.Faces} faces detected";
-        FaceStatusText.Text = s.Faces < 0 ? "Update the iPhone app to enable face detection" : s.Framing switch
+        FaceStatusText.Text = s.Faces < 0 ? (webcam ? "This PC can't look for faces" : "Update the iPhone app to enable face detection") : s.Framing switch
         {
             FramingState.Pending => "Looking for your face…",
             FramingState.Hold => "Framed. Reset zooms back out.",
@@ -289,10 +301,10 @@ public partial class MainWindow : FluentWindow
                 ConnectionState.Connecting => "Connecting…",
                 ConnectionState.Reconnecting => "Reconnecting…",
                 ConnectionState.Streaming => "Waiting for video…",
-                _ => "No iPhone connected",
+                _ => "No camera connected",
             };
             OverlayText.Text = s.State == ConnectionState.Idle
-                ? "Open the Velvet app on your iPhone. Use the same Wi-Fi, or plug it in and pick the cable from the list."
+                ? "Open Velvet on your iPhone, or pick a webcam from the list."
                 : s.Message;
         }
     }
@@ -337,7 +349,9 @@ public partial class MainWindow : FluentWindow
         string tooltip = $"Camera format: {format.Label}. Click to change.";
         if (streaming && (s.Height != format.CaptureHeight || s.Fps < format.Fps - 5))
         {
-            tooltip += $"\nThe iPhone currently sends {s.Width}×{s.Height} at {s.Fps} fps " +
+            tooltip += s.Source == SourceKind.Webcam
+                ? $"\nYour webcam sends {s.Width}×{s.Height} at {s.Fps} fps. It may not have the chosen format."
+                : $"\nThe iPhone currently sends {s.Width}×{s.Height} at {s.Fps} fps " +
                        "(update the iPhone app, or this camera doesn't support the chosen format).";
         }
         FormatButton.ToolTip = tooltip;
@@ -391,9 +405,9 @@ public partial class MainWindow : FluentWindow
         {
             _controller.Connect(device);
         }
-        else if (!string.IsNullOrEmpty(Settings.LastAddress))
+        else if (Settings.HasLastDevice)
         {
-            _controller.Connect(Settings.LastDeviceName, Settings.LastAddress, Settings.LastPort);
+            _controller.ConnectToLast();
         }
     }
 
@@ -822,7 +836,7 @@ public partial class MainWindow : FluentWindow
     /// <summary>Focuses on the clicked spot and keeps that focus.</summary>
     private void OnPreviewClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (LiveBadge.Visibility != Visibility.Visible) return;
+        if (LiveBadge.Visibility != Visibility.Visible || _controller.Status.Source == SourceKind.Webcam) return;
         FocusCombo.SelectedIndex = 1; // first, because it makes the iPhone focus by itself once more
         Point spot = e.GetPosition(PreviewImage);
         if (!Engine.FocusAt((float)(spot.X / PreviewImage.ActualWidth), (float)(spot.Y / PreviewImage.ActualHeight))) return;

@@ -37,7 +37,7 @@ struct VELVET_STATUS
     int32_t fps;            // decoded frames in the last second
     int32_t bitrateKbps;    // received bitrate in the last second
     int32_t hardwareDecode; // 1 when decoding on the GPU
-    int32_t reserved;
+    int32_t source;         // 0 = iPhone, 1 = webcam; address is "webcam" for one
     wchar_t deviceName[128];
     wchar_t address[64];
     wchar_t decoder[128];   // GPU adapter name or "CPU (software)"
@@ -78,6 +78,12 @@ struct VELVET_DEVICE
     uint16_t port;
 };
 
+struct VELVET_WEBCAM
+{
+    wchar_t name[128];
+    wchar_t id[512]; // Windows' ID of the device and the port it's in
+};
+
 // Picture settings applied by the iPhone's camera. Values outside the ranges are clamped.
 struct VELVET_PICTURE
 {
@@ -103,6 +109,13 @@ VELVET_API void __stdcall VELVET_Shutdown();
 // The address "usb" means the iPhone on the USB cable (iTunes has to be running).
 VELVET_API void __stdcall VELVET_Connect(const wchar_t* name, const wchar_t* address, uint16_t port);
 VELVET_API void __stdcall VELVET_Disconnect();
+
+// Uses a webcam instead of an iPhone. If no webcam has this ID (any more), the only one with this name is used,
+// unless hasTwin: another one with the same name was there too, so it could be the wrong one.
+// What the iPhone's camera does (VELVET_SetPicture, VELVET_SetFocus and so on) has no effect on it.
+VELVET_API void __stdcall VELVET_ConnectWebcam(const wchar_t* name, const wchar_t* id, BOOL hasTwin);
+// The webcam that is really open, for remembering it. FALSE: none.
+VELVET_API BOOL __stdcall VELVET_GetConnectedWebcam(VELVET_WEBCAM* webcam);
 
 VELVET_API void __stdcall VELVET_SetAutoReconnect(BOOL enabled);
 VELVET_API void __stdcall VELVET_SetHardwareDecode(BOOL enabled); // applies on the next connection
@@ -149,7 +162,8 @@ VELVET_API void __stdcall VELVET_SetFocus(int32_t distance);
 // Returns FALSE if no iPhone is connected. Not remembered.
 VELVET_API BOOL __stdcall VELVET_FocusAt(float x, float y);
 
-// Blurs everything behind the people in the picture, 0 (off)..100. The iPhone does the work.
+// Blurs everything behind the people in the picture, 0 (off)..100. The iPhone does the work; for a webcam
+// this PC does.
 // Remembered and sent like the picture settings.
 VELVET_API void __stdcall VELVET_SetBackgroundBlur(int32_t strength);
 
@@ -169,7 +183,10 @@ VELVET_API BOOL __stdcall VELVET_CheckBackgroundFile(const wchar_t* path, wchar_
 // from the iPhone, like a background.
 VELVET_API void __stdcall VELVET_SetLight(int32_t direction, float strength, float warmth);
 // TRUE when a background or the light is on, but the iPhone app is too old to say where the people are.
+// For a webcam, which this PC does it for: TRUE when background, blur or light is on and that can't be started.
 VELVET_API BOOL __stdcall VELVET_IsOutlineMissing();
+// TRUE when background or blur on a webcam makes the picture jerky, because this PC is too slow for it.
+VELVET_API BOOL __stdcall VELVET_IsEffectTooSlow();
 
 // Lays a see-through picture over the finished one, under the badge. It is stretched to the whole output
 // and never mirrored, turned, zoomed or coloured with the camera's picture. Premultiplied BGRA, top row
@@ -190,6 +207,9 @@ VELVET_API void __stdcall VELVET_GetMicrophone(VELVET_MIC* mic);
 
 // Copies up to capacity discovered phones; returns the total number found.
 VELVET_API int32_t __stdcall VELVET_GetDevices(VELVET_DEVICE* devices, int32_t capacity);
+// Copies up to capacity webcams; returns the total number. Doesn't open any, and never waits: the list is
+// filled a moment after VELVET_Initialize and then kept up to date.
+VELVET_API int32_t __stdcall VELVET_GetWebcams(VELVET_WEBCAM* webcams, int32_t capacity);
 // Clears the device list and restarts discovery.
 VELVET_API void __stdcall VELVET_RefreshDevices();
 

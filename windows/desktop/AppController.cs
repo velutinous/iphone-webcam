@@ -10,7 +10,7 @@ using System.Windows.Threading;
 
 namespace Velvet.Desktop;
 
-internal sealed record DeviceItem(string Name, string Address, ushort Port)
+internal sealed record DeviceItem(string Name, string Address, ushort Port, string WebcamId = "")
 {
     /// <summary>The iPhone on the USB cable. Always in the list; the engine knows it by this address.</summary>
     public static readonly DeviceItem Cable = new("iPhone on the cable", "usb", Engine.DefaultPort);
@@ -18,7 +18,9 @@ internal sealed record DeviceItem(string Name, string Address, ushort Port)
     /// <summary>What screen readers announce in the list.</summary>
     public override string ToString() => Name;
 
-    public string Endpoint => Address == Cable.Address ? "USB, needs iTunes" : $"{Address}:{Port}";
+    public bool IsWebcam => WebcamId.Length > 0;
+
+    public string Endpoint => IsWebcam ? "Webcam" : Address == Cable.Address ? "USB, needs iTunes" : $"{Address}:{Port}";
 }
 
 /// <summary>
@@ -81,11 +83,7 @@ internal sealed class AppController
             Engine.SetOverlay(OverlayRenderer.PlainPixel(cover), 1, 1);
         }
         ApplyAll();
-        if (Settings.ConnectOnStartup && Settings.AutoReconnect && !string.IsNullOrEmpty(Settings.LastAddress))
-        {
-            StartAppleServiceIfNeeded(Settings.LastAddress);
-            Engine.Connect(Settings.LastDeviceName, Settings.LastAddress, Settings.LastPort);
-        }
+        if (Settings.ConnectOnStartup && Settings.AutoReconnect && Settings.HasLastDevice) ConnectToLast();
         Poll();
         _pollTimer.Start();
     }
@@ -108,7 +106,37 @@ internal sealed class AppController
 
     // ----- Connection --------------------------------------------------------------------------
 
-    public void Connect(DeviceItem device) => Connect(device.Name, device.Address, device.Port);
+    public void Connect(DeviceItem device)
+    {
+        if (device.IsWebcam) ConnectWebcam(device.Name, device.WebcamId, HasTwin(Devices, device.WebcamId));
+        else Connect(device.Name, device.Address, device.Port);
+    }
+
+    /// <summary>Connects to the camera that was used last. Check <see cref="Settings.HasLastDevice"/> first.</summary>
+    public void ConnectToLast()
+    {
+        if (Settings.LastWebcamId.Length > 0) ConnectWebcam(Settings.LastDeviceName, Settings.LastWebcamId, Settings.LastWebcamHasTwin);
+        else Connect(Settings.LastDeviceName, Settings.LastAddress, Settings.LastPort);
+    }
+
+    private static bool HasTwin(IEnumerable<DeviceItem> devices, string webcamId)
+    {
+        var webcams = devices.Where(d => d.IsWebcam).ToList();
+        return webcams.Find(w => w.WebcamId == webcamId) is { } webcam && webcams.Exists(w => w.WebcamId != webcamId && w.Name == webcam.Name);
+    }
+
+    private void ConnectWebcam(string name, string id, bool hasTwin)
+    {
+        _userDisconnected = false;
+        Settings.LastDeviceName = name;
+        Settings.LastWebcamId = id;
+        Settings.LastWebcamHasTwin = hasTwin;
+        Settings.LastAddress = "";
+        Settings.ConnectOnStartup = true;
+        Settings.Save();
+        Engine.ConnectWebcam(name, id, hasTwin);
+        Poll();
+    }
 
     public void Connect(string name, string address, ushort port)
     {
@@ -116,6 +144,7 @@ internal sealed class AppController
         Settings.LastDeviceName = name;
         Settings.LastAddress = address;
         Settings.LastPort = port;
+        Settings.LastWebcamId = "";
         Settings.ConnectOnStartup = true;
         Settings.Save();
         StartAppleServiceIfNeeded(address);
@@ -178,8 +207,9 @@ internal sealed class AppController
     }
 
     public bool IsConnectedTo(DeviceItem device) =>
-        Status.State != ConnectionState.Idle &&
-        (string.IsNullOrEmpty(device.Name) ? Status.Address == device.Address : Status.DeviceName == device.Name);
+        Status.State != ConnectionState.Idle && device.IsWebcam == (Status.Source == SourceKind.Webcam) &&
+        (device.IsWebcam ? device.WebcamId == Settings.LastWebcamId // Poll keeps it up to date
+         : string.IsNullOrEmpty(device.Name) ? Status.Address == device.Address : Status.DeviceName == device.Name);
 
     // ----- Settings ------------------------------------------------------------------------------
 
@@ -242,7 +272,7 @@ internal sealed class AppController
 
     private string _activeBackground = "";
 
-    /// <summary>Shows the room, blurs it (on the iPhone) or puts a picture in its place, and schedules a save.
+    /// <summary>Shows the room, blurs it (on the iPhone, or here for a webcam) or puts a picture in its place, and schedules a save.
     /// The order matters: whatever hides the room next is there before the current one goes.</summary>
     public void ApplyBackground()
     {
@@ -384,12 +414,28 @@ internal sealed class AppController
             .Select(d => new DeviceItem(d.Name, d.Address, d.Port))
             .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        var all = devices.Append(DeviceItem.Cable).ToList();
+        // A webcam in another port has another ID.
+        if (Status.Source == SourceKind.Webcam && Engine.GetConnectedWebcam() is { } open && open.Id != Settings.LastWebcamId)
+        {
+            Settings.LastWebcamId = open.Id;
+            Settings.LastDeviceName = open.Name;
+            ScheduleSave();
+        }
+        var webcams = Engine.GetWebcams()
+            .Select(w => new DeviceItem(w.Name, "", 0, w.Id))
+            .OrderBy(w => w.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(w => w.WebcamId, StringComparer.Ordinal);
+        var all = devices.Append(DeviceItem.Cable).Concat(webcams).ToList();
         if (!all.SequenceEqual(Devices)) Devices = all;
+        if (!Settings.LastWebcamHasTwin && HasTwin(all, Settings.LastWebcamId))
+        {
+            Settings.LastWebcamHasTwin = true;
+            ScheduleSave();
+        }
 
-        // First run convenience: connect to the first phone that shows up.
+        // First run convenience: connect to the first phone that shows up. Never to a webcam: its light would
+        // come on without anyone having asked for it.
         if (Status.State == ConnectionState.Idle && !_userDisconnected &&
-            string.IsNullOrEmpty(Settings.LastAddress) && devices.Count > 0)
+            !Settings.HasLastDevice && devices.Count > 0)
         {
             Connect(devices[0]);
             return;

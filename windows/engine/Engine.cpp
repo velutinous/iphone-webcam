@@ -1,35 +1,24 @@
 // VelvetEngine: connection management, decoding, virtual camera and preview behind a C API.
 
-#include <winsock2.h>
+#include "Engine.h"
+
 #include <ws2tcpip.h>
-#include <windows.h>
+#include <avrt.h>
 #include <mfapi.h>
-#include <mfvirtualcamera.h>
-#include <wrl/client.h>
-
-#include <atomic>
-#include <condition_variable>
-#include <deque>
-#include <mutex>
-#include <string>
-#include <thread>
-#include <vector>
-
-#include "VelvetEngine.h"
-#include "DeviceBrowser.h"
-#include "Effects.h"
-#include "FrameWriter.h"
-#include "GpuDevice.h"
-#include "H264Decoder.h"
-#include "MicOutput.h"
-#include "UsbMux.h"
-#include "VideoEffects.h"
+#include <mferror.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
-#include <memory>
+#include <deque>
+#include <vector>
+
+#include "FaceFinder.h"
+#include "H264Decoder.h"
+#include "PictureFeed.h"
+#include "SlowWatch.h"
+#include "UsbMux.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -42,12 +31,22 @@ namespace
     constexpr uint8_t RequestKeyFrame = 'K';
     constexpr uint32_t MaxMessageSize = 16 * 1024 * 1024;
     constexpr auto ReconnectDelay = std::chrono::seconds(2);
-    constexpr ULONGLONG FaceDataMaxAgeMs = 1000;
-    constexpr ULONGLONG FrameOnceTimeoutMs = 3000;
     constexpr uint8_t MaxFacesPerMessage = 8;
-    constexpr ULONGLONG LeaveBackgroundMs = 500;
     constexpr ULONGLONG OutlineExpectedMs = 3000;
     constexpr ULONGLONG AudioMaxAgeMs = 1000;
+    constexpr wchar_t WebcamAddress[] = L"webcam";
+    constexpr DWORD WebcamTimeoutMs = 5000;
+    constexpr double SlowPictureMs = 40; // work per picture that leaves no room for a fluent one
+
+    std::wstring OwnFolder()
+    {
+        HMODULE module = nullptr;
+        wchar_t path[MAX_PATH]{};
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&OwnFolder), &module);
+        const DWORD length = GetModuleFileNameW(module, path, MAX_PATH);
+        const std::wstring file(path, length);
+        return file.substr(0, file.find_last_of(L'\\'));
+    }
 
     template <size_t N>
     void CopyString(wchar_t (&dst)[N], const std::wstring& src)
@@ -117,180 +116,6 @@ namespace
     }
 }
 
-class Engine
-{
-public:
-    HRESULT Initialize();
-    HRESULT StartVirtualCamera();
-    void Shutdown();
-
-    void Connect(const std::wstring& name, const std::wstring& address, uint16_t port);
-    void Disconnect();
-    void SetAutoReconnect(bool enabled) { m_autoReconnect = enabled; }
-    void SetHardwareDecode(bool enabled) { m_hardwareDecode = enabled; }
-    void SetTransform(bool mirror, bool rotate180)
-    {
-        m_mirror = mirror;
-        m_rotate180 = rotate180;
-        m_writer.SetTransform(mirror, rotate180); // used by the CPU fallback path
-    }
-    void SetPreviewEnabled(bool enabled) { m_writer.SetPreviewEnabled(enabled); }
-    void SetAutoFraming(bool enabled, float tightness)
-    {
-        m_tightness = std::clamp(tightness, 0.0f, 1.0f);
-        if (enabled)
-        {
-            m_framingMode = static_cast<int>(FramingMode::Follow);
-            m_frameOncePending = false;
-        }
-        else if (m_framingMode == static_cast<int>(FramingMode::Follow))
-        {
-            m_framingMode = static_cast<int>(FramingMode::Off);
-        }
-    }
-    void FrameOnce()
-    {
-        m_frameOnceTick = GetTickCount64();
-        m_frameOncePending = true;
-    }
-    void ResetFraming()
-    {
-        m_frameOncePending = false;
-        m_framingMode = static_cast<int>(FramingMode::Off);
-    }
-    void SetRetouch(float redness, float smoothing)
-    {
-        m_redness = std::clamp(redness, 0.0f, 1.0f);
-        m_smoothing = std::clamp(smoothing, 0.0f, 1.0f);
-    }
-    void SetLut(std::shared_ptr<const ColorLut> lut)
-    {
-        std::lock_guard lock(m_colorLock);
-        m_lut = std::move(lut);
-    }
-    void SetBadge(bool show) { m_badge = show; }
-    bool SetOverlay(const uint8_t* bgra, int32_t width, int32_t height, int32_t stride) { return m_overlay.Set(bgra, width, height, stride); }
-    void SetAnimatedFrame(const AnimatedFrame& frame, float speed)
-    {
-        std::lock_guard lock(m_colorLock);
-        m_frame = frame;
-        m_frameSpeed = speed;
-    }
-
-    void SetColor(const ColorSettings& color)
-    {
-        std::lock_guard lock(m_colorLock);
-        m_color = color;
-    }
-    HRESULT SetFormats(const vcam::CameraFormat& capture, const vcam::CameraFormat& output);
-    void SetPicture(const VELVET_PICTURE& picture);
-    void SetBackgroundBlur(int32_t strength);
-    void SetBackground(std::shared_ptr<const BackgroundImage> image);
-    void SetLight(const LightSettings& light);
-    bool IsOutlineMissing();
-    void SetFocus(int32_t distance);
-    bool FocusAt(float x, float y);
-    void SetMicrophone(bool enabled, bool muted);
-    void GetMicrophone(VELVET_MIC* mic);
-
-    int32_t GetDevices(VELVET_DEVICE* devices, int32_t capacity);
-    void RefreshDevices() { m_browser.Refresh(); }
-    void GetStatus(VELVET_STATUS* status);
-    int64_t GetPreview(uint8_t* bgra, int32_t stride, int64_t last) { return m_writer.CopyPreview(bgra, stride, last); }
-
-private:
-    void WorkerLoop();
-    std::wstring Stream(SOCKET s);
-    void ResetStatsLocked();
-    static uint64_t Pack(const vcam::CameraFormat& format)
-    {
-        return (uint64_t(format.width) << 32) | (uint64_t(format.height) << 16) | format.fps;
-    }
-    vcam::CameraFormat OutputFormat() const { return Unpack(m_outputFormat); }   // what the virtual camera offers
-    vcam::CameraFormat CaptureFormat() const { return Unpack(m_captureFormat); } // what the iPhone streams
-    static vcam::CameraFormat Unpack(uint64_t packed)
-    {
-        return { static_cast<uint32_t>(packed >> 32), static_cast<uint32_t>((packed >> 16) & 0xFFFF), static_cast<uint32_t>(packed & 0xFFFF) };
-    }
-    static bool SendFormatCommand(SOCKET s, const vcam::CameraFormat& format);
-    static bool SendPictureCommand(SOCKET s, const VELVET_PICTURE& picture);
-    static bool SendBlurCommand(SOCKET s, int32_t strength);
-    static bool SendOutlineCommand(SOCKET s, bool wanted);
-    static bool SendFocusCommand(SOCKET s, int32_t distance);
-    static bool SendMicCommand(SOCKET s, bool wanted);
-    HRESULT CreateCameraLocked();
-    void CameraMaintenanceLoop();
-
-    std::mutex m_lock;
-    std::condition_variable m_cv;
-    bool m_initialized = false;
-    bool m_stopping = false;
-    std::thread m_worker;
-
-    bool m_hasTarget = false;
-    std::wstring m_targetName;
-    std::wstring m_targetAddress;
-    uint16_t m_targetPort = 0;
-    uint64_t m_generation = 0;
-    SOCKET m_socket = INVALID_SOCKET;
-
-    std::atomic<bool> m_autoReconnect{ true };
-    std::atomic<bool> m_hardwareDecode{ true };
-    std::atomic<bool> m_mirror{ false };
-    std::atomic<bool> m_badge{ false };
-    OverlaySlot m_overlay;
-    std::atomic<bool> m_rotate180{ false };
-    std::atomic<int> m_framingMode{ static_cast<int>(FramingMode::Off) };
-    std::atomic<bool> m_frameOncePending{ false };
-    std::atomic<ULONGLONG> m_frameOnceTick{ 0 };
-    std::atomic<float> m_tightness{ 0.5f };
-    std::atomic<float> m_redness{ 0.0f };
-    std::atomic<float> m_smoothing{ 0.0f };
-    std::mutex m_colorLock; // m_lut and m_color
-    std::shared_ptr<const ColorLut> m_lut;
-    ColorSettings m_color;
-    AnimatedFrame m_frame; // under m_colorLock, like the speed
-    float m_frameSpeed = 1;
-    void OutlineNeedChanged(bool before);
-    bool NeedsOutline() const { return m_background || m_light.on(); } // under m_colorLock
-    LightSettings m_light;                               // under m_colorLock, like the next four
-    std::shared_ptr<const BackgroundImage> m_background;
-    std::shared_ptr<const BackgroundImage> m_leaving;    // still shown until the iPhone's blurred frames arrive
-    ULONGLONG m_leavingSince = 0;
-    ULONGLONG m_outlineExpectedSince = 0; // 0: not needed, not streaming, or outlines do arrive
-    NormRect m_shownCrop; // part of the iPhone's picture on screen; also under m_colorLock
-    // width << 32 | height << 16 | fps
-    std::atomic<uint64_t> m_outputFormat{ Pack(vcam::DefaultFormat) };
-    std::atomic<uint64_t> m_captureFormat{ Pack(vcam::DefaultFormat) };
-
-    VELVET_PICTURE m_picture{ 0, 50, 0, -1, 0, 0 };
-    int32_t m_blur = 0;
-    int32_t m_focus = -1;
-
-    std::mutex m_micLock; // starting and stopping m_mic; taken before m_lock, never by the sound thread
-    MicOutput m_mic;
-    bool m_micWanted = false; // the setting is on and the cable is there; under m_lock
-    std::atomic<bool> m_micEnabled{ false };
-    std::atomic<bool> m_micDenied{ false };
-    std::atomic<ULONGLONG> m_lastAudioTick{ 0 };
-
-    VELVET_STATE m_state = VELVET_STATE_IDLE;
-    std::wstring m_message = L"Not connected";
-    std::wstring m_decoder;
-    bool m_hardwareActive = false;
-    int32_t m_width = 0, m_height = 0, m_fps = 0, m_kbps = 0;
-    int32_t m_faces = -1;
-
-    ComPtr<IMFVirtualCamera> m_camera;
-    vcam::CameraFormat m_cameraFormat{}; // format the registered camera was created with
-    std::thread m_cameraThread;
-    DeviceBrowser m_browser;
-    FrameWriter m_writer;
-    std::unique_ptr<GpuDevice> m_gpu; // null when no usable GPU
-    VideoEffects m_effects;
-    FaceTracker m_tracker;
-};
-
 HRESULT Engine::Initialize()
 {
     std::lock_guard lock(m_lock);
@@ -304,7 +129,7 @@ HRESULT Engine::Initialize()
     // GPU decoding and effects are optional: without them the engine decodes on the CPU and
     // skips auto-framing/retouching.
     auto gpu = std::make_unique<GpuDevice>();
-    if (SUCCEEDED(gpu->Create()))
+    if (m_options.effects && SUCCEEDED(gpu->Create()))
     {
         m_gpu = std::move(gpu);
         vcam::CameraFormat format = OutputFormat();
@@ -315,6 +140,7 @@ HRESULT Engine::Initialize()
     }
 
     m_browser.Start();
+    m_webcams.Start(m_options.webcams.list);
     m_stopping = false;
     m_worker = std::thread([this] { WorkerLoop(); });
     m_initialized = true;
@@ -425,7 +251,10 @@ bool Engine::SendBlurCommand(SOCKET s, int32_t strength)
 void Engine::SetBackgroundBlur(int32_t strength)
 {
     std::lock_guard lock(m_lock);
-    m_blur = std::clamp(strength, 0, 100);
+    {
+        std::lock_guard color(m_colorLock);
+        m_blur = std::clamp(strength, 0, 100);
+    }
     if (m_socket != INVALID_SOCKET) SendBlurCommand(m_socket, m_blur);
 }
 
@@ -483,6 +312,7 @@ void Engine::OutlineNeedChanged(bool before)
 bool Engine::IsOutlineMissing()
 {
     std::lock_guard lock(m_colorLock);
+    if (m_peopleFailed && NeedsPeople()) return true;
     return m_outlineExpectedSince != 0 && GetTickCount64() - m_outlineExpectedSince > OutlineExpectedMs;
 }
 
@@ -591,16 +421,13 @@ void Engine::Shutdown()
         m_stopping = true;
         m_hasTarget = false;
         ++m_generation;
-        if (m_socket != INVALID_SOCKET)
-        {
-            closesocket(m_socket);
-            m_socket = INVALID_SOCKET;
-        }
+        CloseConnectionLocked();
     }
     m_cv.notify_all();
     if (m_worker.joinable()) m_worker.join();
     if (m_cameraThread.joinable()) m_cameraThread.join();
     m_browser.Stop();
+    m_webcams.Stop();
 
     if (m_camera)
     {
@@ -617,22 +444,53 @@ void Engine::Shutdown()
     m_initialized = false;
 }
 
+// Ends what the worker thread is waiting for. Call with m_lock held.
+void Engine::CloseConnectionLocked()
+{
+    if (m_socket != INVALID_SOCKET)
+    {
+        closesocket(m_socket);
+        m_socket = INVALID_SOCKET;
+    }
+    if (m_webcam) m_webcam->Cancel();
+    m_connectedWebcam.reset();
+}
+
 void Engine::Connect(const std::wstring& name, const std::wstring& address, uint16_t port)
 {
     {
         std::lock_guard lock(m_lock);
         m_hasTarget = true;
+        m_targetIsWebcam = false;
         m_targetName = name;
         m_targetAddress = address;
         m_targetPort = port;
         ++m_generation;
-        if (m_socket != INVALID_SOCKET)
-        {
-            closesocket(m_socket);
-            m_socket = INVALID_SOCKET;
-        }
+        CloseConnectionLocked();
     }
     m_cv.notify_all();
+}
+
+void Engine::ConnectWebcam(const Webcam& webcam, bool hasTwin)
+{
+    {
+        std::lock_guard lock(m_lock);
+        m_hasTarget = true;
+        m_targetIsWebcam = true;
+        m_targetName = webcam.name;
+        m_targetAddress = WebcamAddress;
+        m_targetWebcamId = webcam.id;
+        m_targetHasTwin = hasTwin;
+        ++m_generation;
+        CloseConnectionLocked();
+    }
+    m_cv.notify_all();
+}
+
+std::optional<Webcam> Engine::ConnectedWebcam()
+{
+    std::lock_guard lock(m_lock);
+    return m_connectedWebcam;
 }
 
 void Engine::Disconnect()
@@ -641,11 +499,7 @@ void Engine::Disconnect()
         std::lock_guard lock(m_lock);
         m_hasTarget = false;
         ++m_generation;
-        if (m_socket != INVALID_SOCKET)
-        {
-            closesocket(m_socket);
-            m_socket = INVALID_SOCKET;
-        }
+        CloseConnectionLocked();
         m_state = VELVET_STATE_IDLE;
         m_message = L"Disconnected";
     }
@@ -680,6 +534,7 @@ void Engine::GetStatus(VELVET_STATUS* status)
         CopyString(result.deviceName, m_hasTarget ? m_targetName : std::wstring());
         CopyString(result.address, m_hasTarget ? m_targetAddress : std::wstring());
         CopyString(result.decoder, m_decoder);
+        result.source = m_hasTarget && m_targetIsWebcam ? 1 : 0;
         CopyString(result.message, m_message);
         result.camera = !m_camera ? VELVET_CAMERA_UNAVAILABLE : VELVET_CAMERA_READY;
         result.faces = m_faces;
@@ -710,6 +565,26 @@ void Engine::WorkerLoop()
         }
 
         const uint64_t generation = m_generation;
+        std::wstring reason;
+        if (m_targetIsWebcam)
+        {
+            const Webcam wanted{ m_targetName, m_targetWebcamId };
+            auto reader = std::make_shared<WebcamReader>(m_options.webcams);
+            m_webcam = reader;
+            m_state = VELVET_STATE_CONNECTING;
+            m_message = L"Opening " + wanted.name + L"…";
+            lock.unlock();
+            reason = StreamWebcam(*reader, wanted, generation);
+            reader->Close();
+            lock.lock();
+            m_webcam.reset();
+            m_connectedWebcam.reset();
+            ResetStatsLocked();
+            m_writer.ClearPreview();
+            if (generation != m_generation || m_stopping) continue;
+            EndConnectionLocked(lock, reason, generation);
+            continue;
+        }
         const bool usb = m_targetAddress == usbmux::Address;
         if (!usb && !m_targetName.empty())
         {
@@ -729,7 +604,6 @@ void Engine::WorkerLoop()
         m_state = VELVET_STATE_CONNECTING;
         m_message = usb ? L"Connecting over the cable…" : L"Connecting to " + address + L"…";
 
-        std::wstring reason;
         lock.unlock();
         SOCKET s = usb ? usbmux::Connect(port, reason) : ConnectSocket(address, port);
         if (s != INVALID_SOCKET) TuneSocket(s);
@@ -763,19 +637,140 @@ void Engine::WorkerLoop()
             if (generation != m_generation) continue; // user disconnected or picked another phone
         }
 
-        if (!m_autoReconnect)
-        {
-            m_hasTarget = false;
-            m_state = VELVET_STATE_IDLE;
-            m_message = reason;
-            continue;
-        }
-        m_state = VELVET_STATE_RECONNECTING;
-        m_message = reason + L" Retrying…";
-        m_cv.wait_for(lock, ReconnectDelay, [&] { return m_stopping || generation != m_generation; });
+        EndConnectionLocked(lock, reason, generation);
     }
     lock.unlock();
     CoUninitialize();
+}
+
+// After a connection was lost or failed: gives up, or waits before the next attempt.
+void Engine::EndConnectionLocked(std::unique_lock<std::mutex>& lock, const std::wstring& reason, uint64_t generation)
+{
+    if (!m_autoReconnect)
+    {
+        m_hasTarget = false;
+        m_state = VELVET_STATE_IDLE;
+        m_message = reason;
+        return;
+    }
+    m_state = VELVET_STATE_RECONNECTING;
+    m_message = reason + L" Retrying…";
+    m_cv.wait_for(lock, ReconnectDelay, [&] { return m_stopping || generation != m_generation; });
+}
+
+// Shows a webcam's pictures until it fails or the user wants something else. Returns what to tell the user.
+std::wstring Engine::StreamWebcam(WebcamReader& reader, const Webcam& wanted, uint64_t generation)
+{
+    const auto present = m_options.webcams.list();
+    bool hasTwin;
+    {
+        std::lock_guard lock(m_lock);
+        hasTwin = m_targetHasTwin;
+    }
+    const auto webcam = FindWebcam(present, wanted, hasTwin);
+    if (!webcam) return WebcamMessage(HRESULT_FROM_WIN32(ERROR_NOT_FOUND), wanted.name);
+    auto lookForTwin = [&](const std::vector<Webcam>& list) {
+        if (!HasTwin(list, *webcam)) return;
+        std::lock_guard lock(m_lock);
+        if (generation == m_generation) m_targetHasTwin = true;
+    };
+    lookForTwin(present);
+
+    GpuDevice* gpu = m_hardwareDecode && m_effects.IsReady() ? m_gpu.get() : nullptr;
+    vcam::CameraFormat format = CaptureFormat();
+    HRESULT hr = reader.Open(webcam->id, format, gpu);
+    if (FAILED(hr)) return WebcamMessage(hr, webcam->name);
+
+    // Without this, single pictures take many times longer while the PC is busy.
+    DWORD task = 0;
+    HANDLE priority = AvSetMmThreadCharacteristicsW(L"Capture", &task);
+    {
+        std::lock_guard color(m_colorLock);
+        m_outlineExpectedSince = 0;
+    }
+    PictureFeed feed(*this, [&](const DecodedFrame& frame, const H264Decoder::FrameCallback& use) { reader.ReadBack(frame, use); }, true);
+    FaceFinder faces;
+    if (m_effects.IsReady()) faces.Start(); // without it the status says that nothing is known about faces
+    m_people.Reset();
+    std::vector<uint8_t> shrunk;
+    SlowWatch slow;
+    uint32_t pictures = 0;
+    double work = 0; // milliseconds in the last second
+    auto lastCheck = std::chrono::steady_clock::now();
+    bool first = true;
+    while (SUCCEEDED(hr))
+    {
+        if (const vcam::CameraFormat now = CaptureFormat(); !(now == format))
+        {
+            format = now;
+            if (reader.WouldChange(format))
+            {
+                hr = reader.Open(webcam->id, format, gpu);
+                if (FAILED(hr)) break;
+            }
+        }
+        hr = reader.Next(WebcamTimeoutMs, [&](const DecodedFrame& frame) {
+            if (first)
+            {
+                std::lock_guard lock(m_lock);
+                if (generation != m_generation) return;
+                m_hardwareActive = false;
+                m_decoder = L"Webcam";
+                m_connectedWebcam = webcam;
+                m_state = VELVET_STATE_STREAMING;
+                m_message = L"Connected";
+                first = false;
+            }
+            const auto begin = std::chrono::steady_clock::now();
+            bool needed;
+            {
+                std::lock_guard color(m_colorLock);
+                needed = m_effects.IsReady() && NeedsPeople();
+            }
+            // Only ever the people in this very picture. Without them, all of it is hidden.
+            std::unique_ptr<Outline> outline;
+            if (needed && m_peopleReady)
+            {
+                outline = std::make_unique<Outline>();
+                if (FAILED(m_effects.ReadSmall(frame, PersonFinder::Width, PersonFinder::Height, shrunk)) || !m_people.Find(shrunk, *outline)) outline.reset();
+            }
+            else if (!needed) m_people.Reset();
+
+            if (auto found = faces.Take()) feed.SetFaces(std::move(*found));
+            if (faces.Wants() && SUCCEEDED(m_effects.ReadSmall(frame, FaceFinder::Width, FaceFinder::Height, shrunk))) faces.Submit(std::move(shrunk));
+            feed.Show(frame, std::move(outline));
+            work += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+            ++pictures;
+
+            // After this picture, because it takes a moment.
+            if (needed && !m_peopleReady && !m_peopleFailed)
+            {
+                std::wstring error;
+                m_peopleReady = m_people.Start(m_options.modelFolder.empty() ? OwnFolder() : m_options.modelFolder, error);
+                m_peopleFailed = !m_peopleReady;
+                if (m_peopleFailed) OutputDebugStringW((L"VelvetEngine: " + error + L"\n").c_str());
+            }
+        });
+        feed.Report(0);
+        const auto now = std::chrono::steady_clock::now();
+        if (const double seconds = std::chrono::duration<double>(now - lastCheck).count(); seconds >= 1)
+        {
+            bool hiding;
+            {
+                std::lock_guard color(m_colorLock);
+                hiding = m_background || m_blur > 0;
+            }
+            m_effectTooSlow = slow.Update(seconds, pictures / seconds, hiding && pictures > 0 && work / pictures > SlowPictureMs);
+            lookForTwin(m_webcams.Snapshot());
+            pictures = 0;
+            work = 0;
+            lastCheck = now;
+        }
+    }
+    m_effectTooSlow = false;
+    m_peopleFailed = false; // the next time it may work
+    if (priority) AvRevertMmThreadCharacteristics(priority);
+    return WebcamMessage(hr, webcam->name);
 }
 
 std::wstring Engine::Stream(SOCKET s)
@@ -790,29 +785,9 @@ std::wstring Engine::Stream(SOCKET s)
     }
 
     std::vector<uint8_t> message;
-    uint32_t frames = 0;
-    uint64_t bytes = 0;
-    UINT32 width = 0, height = 0;
-    ULONGLONG lastReport = GetTickCount64();
     ULONGLONG lastKeyFrameRequest = 0;
     LONGLONG timestamp = 0;
-
-    // Face detections sent by the phone (normalized frame coordinates), plus their estimated
-    // velocity so masks and framing can be extrapolated between detections (~6 per second).
-    std::vector<NormRect> faces;
-    std::vector<NormRect> previousFaces;
-    std::vector<std::pair<float, float>> faceVelocity;
-    bool phoneSendsFaces = false;
-    ULONGLONG lastFacesTick = 0;
-    std::vector<NormRect> predicted;
-    m_tracker.Reset();
-    {
-        std::lock_guard lock(m_colorLock);
-        m_shownCrop = {};
-    }
-    auto lastFrameTime = std::chrono::steady_clock::now();
-    double frameTime = 0; // of the moving frame
-    vcam::CameraFormat appliedFormat{};
+    PictureFeed feed(*this, [&](const DecodedFrame& frame, const H264Decoder::FrameCallback& use) { decoder.ReadBack(frame, use); }, false);
 
     // Tell the phone which format to capture and stream (older iPhone app versions ignore it).
     {
@@ -833,54 +808,7 @@ std::wstring Engine::Stream(SOCKET s)
     // Outlines wait here for their frame, because the decoder can hold frames back.
     std::unique_ptr<Outline> nextOutline;
     std::deque<std::pair<LONGLONG, std::unique_ptr<Outline>>> outlines;
-    std::vector<uint8_t> blank;
-
-    // Without the effects there is no way to cut people out, so a background hides the whole picture.
-    // Overlays are still drawn: one of them may be there to cover the camera.
-    auto writeFallback = [&](const DecodedFrame& frame, bool hidden, const OverlayImage* overlay) {
-        if (hidden)
-        {
-            const size_t pixels = size_t(frame.width) * frame.height;
-            blank.assign(pixels * 3 / 2, 128);
-            std::fill_n(blank.begin(), pixels, uint8_t(16));
-            DecodedFrame black;
-            black.y = blank.data();
-            black.uv = blank.data() + pixels;
-            black.pitch = static_cast<LONG>(frame.width);
-            black.width = frame.width;
-            black.height = frame.height;
-            m_writer.Write(black, overlay);
-            return;
-        }
-        if (frame.texture) decoder.ReadBack(frame, [&](const DecodedFrame& cpu) { m_writer.Write(cpu, overlay); });
-        else m_writer.Write(frame, overlay);
-    };
-
-    auto onFrame = [&](const DecodedFrame& frame) {
-        ++frames;
-        if (width != frame.width || height != frame.height)
-        {
-            // Report the size at once, not with the next statistics, so the app shows the picture.
-            std::lock_guard lock(m_lock);
-            m_width = static_cast<int32_t>(frame.width);
-            m_height = static_cast<int32_t>(frame.height);
-        }
-        width = frame.width;
-        height = frame.height;
-
-        auto now = std::chrono::steady_clock::now();
-        double dt = std::chrono::duration<double>(now - lastFrameTime).count();
-        lastFrameTime = now;
-
-        // Apply a changed output format on this (the only writing) thread.
-        vcam::CameraFormat format = OutputFormat();
-        if (!(format == appliedFormat))
-        {
-            m_writer.SetOutputSize(format.width, format.height);
-            if (m_effects.IsReady()) m_effects.SetOutputSize(format.width, format.height);
-            appliedFormat = format;
-        }
-
+    auto show = [&](const DecodedFrame& frame) {
         // The outline that came with this frame. Never one of another frame: that would show the room.
         std::unique_ptr<Outline> outline;
         while (!outlines.empty() && outlines.front().first <= frame.timestamp)
@@ -888,80 +816,7 @@ std::wstring Engine::Stream(SOCKET s)
             if (outlines.front().first == frame.timestamp) outline = std::move(outlines.front().second);
             outlines.pop_front();
         }
-
-        std::shared_ptr<const BackgroundImage> background;
-        const std::shared_ptr<const OverlayImage> overlay = m_overlay.Get();
-        {
-            std::lock_guard lock(m_colorLock);
-            if (outline) m_outlineExpectedSince = 0;
-            // An outline says whether its frame is blurred. Without outlines, all there is to go by is time.
-            if (m_leaving && (outline ? outline->blurred : GetTickCount64() - m_leavingSince > LeaveBackgroundMs)) m_leaving.reset();
-            background = m_background ? m_background : m_leaving;
-        }
-
-        if (!m_effects.IsReady())
-        {
-            writeFallback(frame, background != nullptr, overlay.get());
-            return;
-        }
-
-        ULONGLONG age = GetTickCount64() - lastFacesTick;
-        bool fresh = phoneSendsFaces && age < FaceDataMaxAgeMs;
-        predicted.clear();
-        if (fresh)
-        {
-            float seconds = std::min(age, 300ULL) / 1000.0f;
-            for (size_t i = 0; i < faces.size(); ++i)
-            {
-                NormRect f = faces[i];
-                f.x += faceVelocity[i].first * seconds;
-                f.y += faceVelocity[i].second * seconds;
-                predicted.push_back(f);
-            }
-        }
-
-        // On-demand framing: frame the faces once they're visible (give up after a few seconds).
-        if (m_frameOncePending)
-        {
-            if (fresh && m_tracker.FrameOnce(predicted, m_tightness))
-            {
-                m_framingMode = static_cast<int>(FramingMode::Hold);
-                m_frameOncePending = false;
-            }
-            else if (GetTickCount64() - m_frameOnceTick > FrameOnceTimeoutMs)
-            {
-                m_frameOncePending = false;
-            }
-        }
-
-        FrameParams params;
-        params.crop = m_tracker.Update(predicted, fresh, static_cast<FramingMode>(m_framingMode.load()), m_tightness, dt);
-        params.effects.mirror = m_mirror;
-        params.effects.badge = m_badge;
-        params.effects.background = background;
-        params.effects.overlay = overlay;
-        params.outline = outline.get();
-        params.effects.rotate180 = m_rotate180;
-        params.effects.redness = m_redness;
-        params.effects.smoothing = m_smoothing;
-        {
-            std::lock_guard lock(m_colorLock);
-            params.effects.lut = m_lut;
-            params.effects.color = m_color;
-            params.effects.light = m_light;
-            params.effects.frame = m_frame;
-            // Starts again now and then, because movements get jerky once the number is large.
-            frameTime = std::fmod(frameTime + std::clamp(dt, 0.0, 0.1) * m_frameSpeed, 1800.0);
-            params.effects.frame.time = static_cast<float>(frameTime);
-            m_shownCrop = params.crop;
-        }
-        params.faces = predicted;
-        params.hasFaceInfo = phoneSendsFaces;
-
-        HRESULT result = m_effects.Process(frame, params, [&](const uint8_t* y, UINT yPitch, const uint8_t* uv, UINT uvPitch) {
-            m_writer.WriteOutput(y, yPitch, uv, uvPitch);
-        });
-        if (FAILED(result)) writeFallback(frame, background != nullptr, overlay.get());
+        feed.Show(frame, std::move(outline));
     };
 
     for (;;)
@@ -972,7 +827,6 @@ std::wstring Engine::Stream(SOCKET s)
         if (length < 1 || length > MaxMessageSize) return L"Received invalid data from the iPhone.";
         message.resize(length - 1);
         if (!ReadExact(s, message.data(), message.size())) return L"Connection to the iPhone was lost.";
-        bytes += length + 4;
 
         if (header[4] == MessageVideo && !message.empty())
         {
@@ -981,7 +835,7 @@ std::wstring Engine::Stream(SOCKET s)
                 outlines.emplace_back(timestamp, std::move(nextOutline));
                 if (outlines.size() > 64) outlines.pop_front();
             }
-            hr = decoder.Decode(message.data(), message.size(), timestamp, onFrame);
+            hr = decoder.Decode(message.data(), message.size(), timestamp, show);
             timestamp += 333'333;
             if (FAILED(hr) && GetTickCount64() - lastKeyFrameRequest > 1000)
             {
@@ -1010,64 +864,18 @@ std::wstring Engine::Stream(SOCKET s)
             size_t count = std::min<size_t>(message[0], MaxFacesPerMessage);
             if (message.size() >= 1 + count * 16)
             {
-                faces.clear();
+                std::vector<NormRect> faces;
                 for (size_t i = 0; i < count; ++i)
                 {
                     float v[4];
                     memcpy(v, message.data() + 1 + i * 16, sizeof(v));
-                    // Vision boxes can extend past the frame edge: clamp the edges, not origin and size,
-                    // so faces at the border don't get shifted.
-                    float x0 = std::clamp(v[0], 0.0f, 1.0f), y0 = std::clamp(v[1], 0.0f, 1.0f);
-                    float x1 = std::clamp(v[0] + v[2], 0.0f, 1.0f), y1 = std::clamp(v[1] + v[3], 0.0f, 1.0f);
-                    if (!std::isfinite(v[0] + v[1] + v[2] + v[3])) continue;
-                    NormRect r{ x0, y0, x1 - x0, y1 - y0 };
-                    if (r.w > 0.005f && r.h > 0.005f) faces.push_back(r);
+                    if (std::isfinite(v[0] + v[1] + v[2] + v[3])) faces.push_back({ v[0], v[1], v[2], v[3] });
                 }
-                // Largest faces first, so the effects pipeline keeps the most important ones.
-                std::sort(faces.begin(), faces.end(), [](const NormRect& a, const NormRect& b) { return a.w * a.h > b.w * b.h; });
-
-                // Velocity per face from the nearest face in the previous detection.
-                ULONGLONG tick = GetTickCount64();
-                float interval = (tick - lastFacesTick) / 1000.0f;
-                faceVelocity.assign(faces.size(), { 0.0f, 0.0f });
-                if (phoneSendsFaces && interval > 0.02f && interval < 0.6f)
-                {
-                    for (size_t i = 0; i < faces.size(); ++i)
-                    {
-                        float best = faces[i].w; // only match faces that moved less than their width
-                        for (const NormRect& p : previousFaces)
-                        {
-                            float dx = faces[i].cx() - p.cx(), dy = faces[i].cy() - p.cy();
-                            float distance = std::sqrt(dx * dx + dy * dy);
-                            if (distance < best)
-                            {
-                                best = distance;
-                                faceVelocity[i] = { (faces[i].x - p.x) / interval, (faces[i].y - p.y) / interval };
-                            }
-                        }
-                    }
-                }
-                previousFaces = faces;
-                phoneSendsFaces = true;
-                lastFacesTick = tick;
+                feed.SetFaces(std::move(faces));
             }
         }
 
-        ULONGLONG now = GetTickCount64();
-        if (now - lastReport >= 1000)
-        {
-            std::lock_guard lock(m_lock);
-            double seconds = (now - lastReport) / 1000.0;
-            m_fps = static_cast<int32_t>(frames / seconds + 0.5);
-            m_kbps = static_cast<int32_t>(bytes * 8 / 1000 / seconds);
-            m_width = static_cast<int32_t>(width);
-            m_height = static_cast<int32_t>(height);
-            m_faces = !phoneSendsFaces ? -1 : (now - lastFacesTick < FaceDataMaxAgeMs ? static_cast<int32_t>(faces.size()) : 0);
-            m_message = L"Streaming";
-            frames = 0;
-            bytes = 0;
-            lastReport = now;
-        }
+        feed.Report(uint64_t(length) + 4);
     }
 }
 
@@ -1094,6 +902,19 @@ VELVET_API void __stdcall VELVET_Connect(const wchar_t* name, const wchar_t* add
     TheEngine().Connect(name ? name : L"", address ? address : L"", port);
 }
 
+VELVET_API void __stdcall VELVET_ConnectWebcam(const wchar_t* name, const wchar_t* id, BOOL hasTwin)
+{
+    TheEngine().ConnectWebcam({ name ? name : L"", id ? id : L"" }, hasTwin != FALSE);
+}
+VELVET_API BOOL __stdcall VELVET_GetConnectedWebcam(VELVET_WEBCAM* webcam)
+{
+    const auto connected = TheEngine().ConnectedWebcam();
+    if (!webcam || !connected) return FALSE;
+    *webcam = {};
+    CopyString(webcam->name, connected->name);
+    CopyString(webcam->id, connected->id);
+    return TRUE;
+}
 VELVET_API void __stdcall VELVET_Disconnect() { TheEngine().Disconnect(); }
 VELVET_API void __stdcall VELVET_SetAutoReconnect(BOOL enabled) { TheEngine().SetAutoReconnect(enabled != FALSE); }
 VELVET_API void __stdcall VELVET_SetHardwareDecode(BOOL enabled) { TheEngine().SetHardwareDecode(enabled != FALSE); }
@@ -1144,6 +965,7 @@ VELVET_API void __stdcall VELVET_SetLight(int32_t direction, float strength, flo
     TheEngine().SetLight({ std::clamp(direction, 0, 3), std::clamp(strength, 0.0f, 1.0f), std::clamp(warmth, -1.0f, 1.0f) });
 }
 VELVET_API BOOL __stdcall VELVET_IsOutlineMissing() { return TheEngine().IsOutlineMissing(); }
+VELVET_API BOOL __stdcall VELVET_IsEffectTooSlow() { return TheEngine().IsEffectTooSlow(); }
 VELVET_API void __stdcall VELVET_SetFocus(int32_t distance) { TheEngine().SetFocus(distance); }
 VELVET_API BOOL __stdcall VELVET_FocusAt(float x, float y) { return TheEngine().FocusAt(x, y) ? TRUE : FALSE; }
 VELVET_API const wchar_t* __stdcall VELVET_GetFilterName(int32_t id) { return colorlut::FilterName(id); }
@@ -1206,6 +1028,17 @@ VELVET_API int32_t __stdcall VELVET_GetDevices(VELVET_DEVICE* devices, int32_t c
     return TheEngine().GetDevices(devices, devices ? capacity : 0);
 }
 
+VELVET_API int32_t __stdcall VELVET_GetWebcams(VELVET_WEBCAM* webcams, int32_t capacity)
+{
+    const auto list = TheEngine().Webcams();
+    for (int32_t i = 0; webcams && i < capacity && i < static_cast<int32_t>(list.size()); ++i)
+    {
+        webcams[i] = {};
+        CopyString(webcams[i].name, list[i].name);
+        CopyString(webcams[i].id, list[i].id);
+    }
+    return static_cast<int32_t>(list.size());
+}
 VELVET_API void __stdcall VELVET_RefreshDevices() { TheEngine().RefreshDevices(); }
 
 VELVET_API void __stdcall VELVET_GetStatus(VELVET_STATUS* status)

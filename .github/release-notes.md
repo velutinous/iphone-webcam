@@ -1,13 +1,10 @@
-## What's new in 2.4.0
+## What's new in 2.5.0
 
-- **Animated frames:** put fire, neon, lightning, smoke or one of six other moving frames around your picture. Choose the colour, brightness, speed and width, and add your name if you like. Find them under **Overlays → Add → Animated frame**.
-- **Use your iPhone's microphone** in Discord and other apps. It's off until you turn it on, and needs the free program [VB-CABLE](https://vb-audio.com/Cable/). [How to set it up](https://github.com/velutinous/iphone-webcam/blob/main/docs/GUIDE.md#use-your-iphones-microphone)
+- **Use a normal webcam.** No iPhone needed: pick your webcam from the **Device** list, then choose **Velvet** in Discord, Zoom or any other app. Backgrounds, blur, studio light, framing, retouch, filters and overlays all work. [How to use it](https://github.com/velutinous/iphone-webcam/blob/main/docs/GUIDE.md#use-a-normal-webcam)
 
-All of it runs on your iPhone and PC only, and is free.
+Your PC does all the work itself: nothing goes online, and it's free. If Velvet can't tell for a moment where you are, it hides more rather than showing your room.
 
-**Updating?** The animated frames only need the new version on the PC. For the microphone, install it on **both** the PC and the iPhone.
-
-**Installing on an iPhone?** We now recommend a separate, free Apple ID for it, not your main one. [Here's why](https://github.com/velutinous/iphone-webcam/blob/main/docs/GUIDE.md#make-a-separate-apple-id)
+**Updating?** Only the PC needs the new version. Nothing changes for your iPhone.
 
 ## Downloads
 

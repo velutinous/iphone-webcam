@@ -7,6 +7,8 @@
 #include <wrl/client.h>
 #include <functional>
 #include <future>
+#include <memory>
+#include <vector>
 
 class GpuDevice;
 
@@ -27,11 +29,14 @@ public:
     // The moving frame is still being prepared; pictures don't show it yet.
     bool IsFrameLoading() const { return m_frameCompiling.valid(); }
     HRESULT Process(const DecodedFrame& frame, const FrameParams& params, const OutputCallback& onOutput);
+    // The whole picture shrunk to w x h (even sizes), stretched if its shape differs: NV12 without gaps.
+    HRESULT ReadSmall(const DecodedFrame& frame, UINT w, UINT h, std::vector<uint8_t>& nv12);
 
 private:
     HRESULT CreateOutputs(UINT width, UINT height);
     HRESULT EnsureInput(UINT width, UINT height);
     HRESULT Upload(const DecodedFrame& frame);
+    HRESULT FixColors(); // BT.601 to BT.709
     HRESULT EnsureBadge();
     HRESULT EnsureBackground(const std::shared_ptr<const BackgroundImage>& image);
     HRESULT UploadOutline(const Outline& outline);
@@ -40,6 +45,14 @@ private:
     HRESULT EnsureOverlay(const OverlayImage* image);
     // Draws the moving frame into m_frameView. If that fails, the picture is shown without it.
     bool DrawFrame(const AnimatedFrame& frame);
+    struct Small
+    {
+        UINT w = 0, h = 0;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> y, uv, readY, readUV;
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> targetY, targetUV;
+    };
+    HRESULT DrawRoom(UINT width, UINT height, int strength);
+    HRESULT EnsureSmall(UINT w, UINT h, Small*& result);
     HRESULT EnsureLut(const std::shared_ptr<const ColorLut>& lut);
 
     GpuDevice* m_gpu = nullptr;
@@ -57,6 +70,14 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_inputUpload; // NV12 staging for software-decoded frames
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_inputY;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_inputUV;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_sourceY;  // what the shaders read: the input, or the
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_sourceUV; // corrected copy below
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_fixY;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_fixUV;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_fixedTargetY; // as large as the input
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_fixedTargetUV;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_fixedY;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_fixedUV;
 
     std::shared_ptr<const ColorLut> m_lut; // the table m_lutView holds
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_lutView;
@@ -86,6 +107,18 @@ private:
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_frameTarget;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_frameView;
     UINT m_frameW = 0, m_frameH = 0;
+
+    std::vector<std::unique_ptr<Small>> m_smalls; // one per size that was asked for
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_shrinkY;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_shrinkUV;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_shrinkConstants;
+
+    UINT m_roomW = 0, m_roomH = 0;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_roomPixels;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_blurPixels;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_roomConstants;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_roomTarget[2];
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_roomView[2];
 
     UINT m_badgeFor = 0; // output height m_badgeView was drawn for
     UINT m_badgeW = 0, m_badgeH = 0;

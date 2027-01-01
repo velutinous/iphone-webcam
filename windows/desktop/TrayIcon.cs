@@ -68,13 +68,13 @@ internal sealed class TrayIcon : IDisposable
         foreach (DeviceItem device in devices)
         {
             bool connected = _controller.IsConnectedTo(device);
-            var item = Item(device.Name, connected ? SymbolRegular.Checkmark24 : SymbolRegular.Phone24, () => _controller.Connect(device));
+            var item = Item(device.Name, connected ? SymbolRegular.Checkmark24 : device.IsWebcam ? SymbolRegular.Camera24 : SymbolRegular.Phone24, () => _controller.Connect(device));
             item.FontWeight = connected ? FontWeights.SemiBold : FontWeights.Normal;
             menu.Items.Add(item);
         }
         if (devices.Count == 0)
         {
-            menu.Items.Add(new MenuItem { Header = "No iPhone found", IsEnabled = false, Icon = Symbol(SymbolRegular.Search24) });
+            menu.Items.Add(new MenuItem { Header = "No camera found", IsEnabled = false, Icon = Symbol(SymbolRegular.Search24) });
         }
         if (_controller.Status.State != ConnectionState.Idle)
         {

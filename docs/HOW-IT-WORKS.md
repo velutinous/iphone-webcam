@@ -4,11 +4,11 @@ A complete explanation of the project, for anyone who wants to understand it, im
 
 ## In short
 
-Velvet turns an iPhone into a webcam for Windows 11. An iPhone has a far better camera than almost any laptop or webcam, and most people already own one. Several apps do this but charge a subscription for the good parts, such as higher resolution, filters or removing a watermark. Velvet gives you all of it for free, as open source, with no account, ads or servers. A small Velvet badge on the picture helps it spread; anyone can turn it off for free.
+Velvet turns an iPhone into a webcam for Windows 11, and works with a normal webcam too. An iPhone has a far better camera than almost any laptop or webcam, and most people already own one. Several apps do this but charge a subscription for the good parts, such as higher resolution, filters or removing a watermark. Velvet gives you all of it for free, as open source, with no account, ads or servers. A small Velvet badge on the picture helps it spread; anyone can turn it off for free.
 
 It has two parts:
 
-- an **iPhone app** that films and sends the picture
+- an **iPhone app** that films and sends the picture (not needed for a webcam)
 - a **Windows app** that receives it, improves it and offers it to every other app as a camera called *Velvet*
 
 ## What it can do
@@ -16,9 +16,9 @@ It has two parts:
 | Feature | Detail |
 |---|---|
 | Sizes | 4K at 30 fps, 1080p and 720p at 30 or 60 fps, and *4K → 1080p*, which films in 4K for apps that only accept 1080p |
-| Connection | Wi-Fi, or a USB cable |
-| Camera | Main, ultra-wide or telephoto lens, front camera, brightness, colour warmth, locks for brightness and focus |
-| Quality | Standard, High or Maximum data rate |
+| Connection | Wi-Fi or a USB cable for an iPhone, or any webcam Windows knows |
+| iPhone camera | Main, ultra-wide or telephoto lens, front camera, brightness, colour warmth, locks for brightness and focus |
+| iPhone quality | Standard, High or Maximum data rate |
 | Background | Blurred, or replaced by a built-in scene or your own picture, in every app |
 | Studio light | Brightens the people from the side you choose, not the room |
 | Overlays | Pictures, GIFs, text, name tag, clock, countdown, frame, animated frame, and a "Be right back" cover |
@@ -40,6 +40,17 @@ It has two parts:
 8. **It's handed to a virtual camera** through shared memory. Windows 11 loads that camera into its own camera service, so Discord, Zoom, Teams, OBS and browsers see it like any webcam.
 
 On a Snapdragon X Elite laptop, step 7 takes about 4 ms for a simple 4K frame, of which a colour filter is about 0.2 ms. With background, light, retouch, colour and an overlay all on, it's about 16 ms, and more while other programs use the graphics card. An animated frame adds about 1 to 5 ms, depending on the style. At 30 fps there are 33 ms available.
+
+## With a normal webcam
+
+The PC takes over what the iPhone does, and the rest of the path stays the same.
+
+1. **Windows delivers the picture** (Media Foundation), in the webcam's format that fits the chosen size best. Velvet lists webcams without opening them, and opens one only when you pick it, or at start if it was the last one you used.
+2. **People are found on the processor**, if a background, blur or the studio light is on. A small copy of the picture goes through MediaPipe's selfie segmentation model, run by ONNX Runtime. On a Snapdragon X Elite that takes about 9 ms.
+3. **Faces are located** several times per second by the detector that comes with Windows.
+4. **The blur is made on the graphics card.** People are left out of the blurred copy, so their colours don't glow into the room.
+
+An outline is only used with the very picture it was made from. Without one, the new background covers everything or all of it is blurred, and if the graphics card can't do the effects, the picture is black. The room is never shown sharp by accident.
 
 ## How colour grading works
 
@@ -66,6 +77,8 @@ The connection isn't encrypted or password-protected. Anyone on the same network
 
 GitHub builds everything automatically for normal (x64) and Snapdragon (ARM64) PCs, plus the iPhone app. No Mac is needed to work on it.
 
+For webcams, Velvet includes ONNX Runtime (MIT licence, by Microsoft) and the MediaPipe selfie segmentation model (Apache 2.0, by Google). Their licences are in the `licences` folder of the installed app.
+
 Velvet is based on [iphone-webcam by liamniou](https://github.com/liamniou/iphone-webcam), under the Apache 2.0 licence. The original provided the streaming, decoding, virtual camera, framing and retouch. Velvet added the picture quality controls, 4K → 1080p, the cable, backgrounds, studio light, overlays, looks, filters and LUTs, the help and the new design.
 
 ## Current limits
@@ -77,7 +90,8 @@ Velvet is based on [iphone-webcam by liamniou](https://github.com/liamniou/iphon
 - **The microphone needs VB-CABLE.** Windows doesn't let an ordinary app add a microphone, so Velvet plays the sound into that separate program.
 - **8-bit colour**, so no HDR or Log video. LUTs made for Log footage look too strong.
 - **The iPhone must stay open** on Velvet, and gets warm in long 4K sessions.
-- **One phone at a time.**
+- **One camera at a time.**
+- **Webcams:** very distant people and extreme close-ups aren't always found. Background effects are hard work for an older PC; Velvet says so if the picture gets jerky.
 - **Not every app can use a 4K camera.** Discord is one; it needs 1080p or 4K → 1080p.
 
 ## Ideas being considered

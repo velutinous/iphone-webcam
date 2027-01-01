@@ -13,7 +13,11 @@ internal sealed class Settings
     public string LastDeviceName { get; set; } = "";
     public string LastAddress { get; set; } = "";
     public ushort LastPort { get; set; } = Engine.DefaultPort;
-    /// <summary>Reconnect to the last phone on startup. Cleared when the user disconnects manually.</summary>
+    /// <summary>Windows' ID of the webcam that was used last; empty if it was an iPhone.</summary>
+    public string LastWebcamId { get; set; } = "";
+    /// <summary>Another webcam with the same name was there too, so only the ID tells them apart.</summary>
+    public bool LastWebcamHasTwin { get; set; }
+    /// <summary>Reconnect to the last camera on startup. Cleared when the user disconnects manually.</summary>
     public bool ConnectOnStartup { get; set; } = true;
     public bool AutoReconnect { get; set; } = true;
     public bool HardwareDecode { get; set; } = true;
@@ -95,6 +99,9 @@ internal sealed class Settings
     public bool TrayHintShown { get; set; }
 
     [JsonIgnore]
+    public bool HasLastDevice => !string.IsNullOrEmpty(LastAddress) || !string.IsNullOrEmpty(LastWebcamId);
+
+    [JsonIgnore]
     public bool IsRetouchOn => RetouchEnabled ?? (RednessReduction > 0 || SkinSmoothing > 0);
 
     public void ResetPicture()
@@ -169,6 +176,7 @@ internal sealed class Settings
         Settings settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? new Settings();
         settings.Looks ??= new();
         settings.Filter ??= "";
+        settings.LastWebcamId ??= "";
         settings.Background ??= "";
         settings.Looks.RemoveAll(look => string.IsNullOrWhiteSpace(look?.Name));
         settings.Overlays = RepairOverlays(settings.Overlays, DateTime.UtcNow);

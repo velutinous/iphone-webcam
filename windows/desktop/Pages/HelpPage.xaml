@@ -61,6 +61,13 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            <TextBlock Text="Use a normal webcam" FontSize="16" FontWeight="SemiBold" Margin="0,24,0,10" />
+            <Border Style="{StaticResource Surface}" Padding="16,14" Margin="0,0,0,4">
+                <StackPanel>
+                    <TextBlock Text="Pick your webcam from the same list" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="No iPhone needed. Backgrounds, blur, studio light, filters and overlays work too. Then choose the camera “Velvet” in your app, not the webcam itself." Style="{StaticResource SecondaryText}" FontSize="13" Margin="0,3,0,0" />
+                </StackPanel>
+            </Border>
             <TextBlock Text="Make it look good" FontSize="16" FontWeight="SemiBold" Margin="0,24,0,10" />
             <ui:CardAction Icon="{ui:SymbolIcon Color24}" Margin="0,0,0,4" Click="OnColorGuideClick">
                 <StackPanel>
@@ -83,6 +90,12 @@
             </ui:CardExpander>
             <ui:CardExpander Margin="0,0,0,4">
                 <ui:CardExpander.Header>
+                    <TextBlock Text="My webcam doesn’t start" TextWrapping="Wrap" />
+                </ui:CardExpander.Header>
+                <TextBlock Text="Close other apps that use it, and choose “Velvet” in them instead of the webcam. In Windows, open Settings, Privacy &amp; security, Camera, and allow desktop apps to use it. If it still doesn’t start, unplug it and plug it back in." TextWrapping="Wrap" />
+            </ui:CardExpander>
+            <ui:CardExpander Margin="0,0,0,4">
+                <ui:CardExpander.Header>
                     <TextBlock Text="My app shows a black picture or keeps loading" TextWrapping="Wrap" />
                 </ui:CardExpander.Header>
                 <TextBlock Text="Some apps, Discord included, can’t handle a 4K camera. Click the size at the top and choose “4K → 1080p”, which keeps most of the extra detail. Then switch the camera off and on in the app." TextWrapping="Wrap" />
@@ -91,7 +104,7 @@
                 <ui:CardExpander.Header>
                     <TextBlock Text="The picture stutters or lags" TextWrapping="Wrap" />
                 </ui:CardExpander.Header>
-                <TextBlock Text="Use the cable. On Wi-Fi, choose Standard quality and 1080p." TextWrapping="Wrap" />
+                <TextBlock Text="iPhone: use the cable. On Wi-Fi, choose Standard quality and 1080p. Webcam: choose 720p, or turn the background effect off." TextWrapping="Wrap" />
             </ui:CardExpander>
             <ui:CardExpander Margin="0,0,0,4">
                 <ui:CardExpander.Header>

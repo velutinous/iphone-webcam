@@ -36,6 +36,7 @@ struct EffectSettings
     ColorSettings color;
     std::shared_ptr<const ColorLut> lut; // colour filter, or null
     std::shared_ptr<const BackgroundImage> background; // shown instead of the room, or null
+    int blur = 0;                        // 1..100: blur the room on this PC (webcams; an iPhone does it itself)
     LightSettings light;
     AnimatedFrame frame;                 // around the finished picture, under the overlay
     std::shared_ptr<const OverlayImage> overlay; // laid over the finished picture, or null

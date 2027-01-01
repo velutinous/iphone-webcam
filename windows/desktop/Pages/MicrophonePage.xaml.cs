@@ -34,8 +34,11 @@ public partial class MicrophonePage : Page
         bool streaming = App.Controller.Status.State == ConnectionState.Streaming;
         // Loudness as people hear it: the bar covers the top 60 dB.
         LevelBar.Value = microphone.Level > 0 ? Math.Clamp(1 + Math.Log10(microphone.Level) / 3, 0, 1) : 0;
-        CableCard.Visibility = microphone.State == MicrophoneState.NoCable ? Visibility.Visible : Visibility.Collapsed;
-        (StateTitle.Text, StateText.Text) = microphone.State switch
+        bool webcam = App.Controller.Status.Source == SourceKind.Webcam;
+        CableCard.Visibility = microphone.State == MicrophoneState.NoCable && !webcam ? Visibility.Visible : Visibility.Collapsed;
+        (StateTitle.Text, StateText.Text) = webcam
+            ? ("Needs an iPhone", "Pick your webcam's microphone directly in Discord or your other app.")
+            : microphone.State switch
         {
             MicrophoneState.NoCable => ("VB-CABLE is missing", "Install it, restart your PC, and the microphone starts by itself."),
             MicrophoneState.Waiting when !streaming => ("Waiting for your iPhone", "Open Velvet on your iPhone and connect."),

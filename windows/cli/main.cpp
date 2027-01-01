@@ -1,6 +1,7 @@
 // Command-line front end for VelvetEngine.dll (the desktop app uses the same API).
 
 #include <windows.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <string>
@@ -25,6 +26,8 @@ namespace
                 L"                           [--autoframe] [--framing <0-100>] [--redness <0-100>] [--smooth <0-100>]\n"
                 L"  --ip               Connect to this iPhone address instead of the first discovered phone\n"
                 L"  --port             TCP port of the iPhone app (default 5005)\n"
+                L"  --webcams          List the webcams and exit; opens none of them\n"
+                L"  --webcam <name>    Use this webcam instead of an iPhone\n"
                 L"  --no-camera        Don't register the virtual camera (receiver/decoder test)\n"
                 L"  --software-decode  Decode on the CPU instead of the GPU\n"
                 L"  --mirror           Mirror the image horizontally\n"
@@ -100,12 +103,15 @@ int wmain(int argc, wchar_t** argv)
     std::wstring snapshot;
     int snapshotSeconds = 5;
     int32_t formatWidth = 1920, formatHeight = 1080, formatFps = 30;
-    bool frameOnce = false;
+    bool frameOnce = false, listWebcams = false;
+    std::wstring webcam;
     for (int i = 1; i < argc; ++i)
     {
         std::wstring arg = argv[i];
         if (arg == L"--ip" && i + 1 < argc) ip = argv[++i];
         else if (arg == L"--port" && i + 1 < argc) port = static_cast<uint16_t>(_wtoi(argv[++i]));
+        else if (arg == L"--webcams") listWebcams = true;
+        else if (arg == L"--webcam" && i + 1 < argc) webcam = argv[++i];
         else if (arg == L"--no-camera") noCamera = true;
         else if (arg == L"--software-decode") softwareDecode = true;
         else if (arg == L"--mirror") mirror = true;
@@ -133,6 +139,16 @@ int wmain(int argc, wchar_t** argv)
         wprintf(L"Engine initialization failed (0x%08X)\n", hr);
         return 1;
     }
+    if (listWebcams)
+    {
+        VELVET_WEBCAM found[32]{};
+        int32_t count = 0;
+        for (int i = 0; i < 30 && (count = VELVET_GetWebcams(found, 32)) == 0; ++i) Sleep(100);
+        for (int32_t i = 0; i < std::min(count, 32); ++i) wprintf(L"%s\n    %s\n", found[i].name, found[i].id);
+        if (count == 0) wprintf(L"No webcams found.\n");
+        VELVET_Shutdown();
+        return 0;
+    }
     VELVET_SetHardwareDecode(!softwareDecode);
     VELVET_SetTransform(mirror, rotate);
     VELVET_SetPreviewEnabled(previewTest);
@@ -159,7 +175,11 @@ int wmain(int argc, wchar_t** argv)
         wprintf(L"Virtual camera \"Velvet\" is available.\n");
     }
 
-    if (!ip.empty())
+    if (!webcam.empty())
+    {
+        VELVET_ConnectWebcam(webcam.c_str(), L"", FALSE);
+    }
+    else if (!ip.empty())
     {
         VELVET_Connect(L"", ip.c_str(), port);
     }

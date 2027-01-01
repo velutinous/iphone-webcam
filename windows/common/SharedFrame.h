@@ -98,7 +98,12 @@ namespace vcam
         return ok && written == static_cast<DWORD>(length);
     }
 
+#ifdef VELVET_TEST_BUILD
+    // Tests mustn't show their pictures in the camera of an installed Velvet.
+    inline constexpr wchar_t SharedMemoryName[] = L"Local\\Velvet_Test_Frames";
+#else
     inline constexpr wchar_t SharedMemoryName[] = L"Global\\Velvet_Frames_v5";
+#endif
     inline constexpr uint32_t SharedMagic = 0x4D435069; // "iPCM"
 
     inline constexpr LONG64 PackSize(uint32_t width, uint32_t height) { return (LONG64(width) << 32) | height; }

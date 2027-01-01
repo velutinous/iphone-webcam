@@ -23,6 +23,7 @@ struct DecodedFrame
     UINT32 width = 0;  // visible width
     UINT32 height = 0; // visible height
     LONGLONG timestamp = 0; // as given to Decode for the data this frame came from
+    bool bt601 = false;     // the colours are BT.601, not BT.709 like everything else here (only on the GPU)
 };
 
 // Wraps the built-in Microsoft H.264 decoder MFT; input is Annex B access units, output NV12.

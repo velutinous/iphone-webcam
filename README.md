@@ -4,6 +4,8 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 Use your iPhone as a **4K webcam** (or 1080p/720p at 60 fps) for Windows 11 over Wi-Fi or a USB cable. Free, open source, and no subscription.
+No iPhone at hand? Velvet also works with [the webcam you already have](#use-a-normal-webcam), and gives it the same backgrounds, light, filters and overlays.
+
 The iPhone streams H.264 video to a desktop app that feeds a virtual camera called **Velvet**, which you can pick in Zoom, Teams, Google Meet, OBS, Discord, the Windows Camera app, …
 
 **New here? Follow the [step-by-step guide](docs/GUIDE.md).** Questions: [dev@noface.cc](mailto:dev@noface.cc?subject=Velvet). Velvet is free.
@@ -22,6 +24,7 @@ Curious how it works? Read [the full explanation](docs/HOW-IT-WORKS.md).
 
 Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), which most of the code comes from. Velvet adds picture quality controls, a 4K → 1080p mode, a USB cable connection, saved looks, background blur and pictures, studio light, overlays, colour filters and colour grading files.
 
+- Works with an **iPhone** or any **normal webcam**
 - **Picture quality** controls for the iPhone camera: data rate, lens, brightness, colour warmth, and exposure/focus locks
 - Choose the resolution: **4K 30 fps, 1080p 60/30 fps or 720p 60/30 fps** — or **4K → 1080p**, which films in 4K for apps that only take 1080p
 - **Auto-framing** follows your face (like Center Stage), or **Frame me** zooms in once on demand and keeps that framing
@@ -38,6 +41,7 @@ Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam), wh
 ## Requirements
 
 - **Windows 11** (x64 or ARM64). The virtual camera API doesn't exist on Windows 10.
+- A **webcam**, or an iPhone. The rest of this list is only for the iPhone.
 - **iPhone** with iOS 16 or later. 4K needs an iPhone 6s or newer (back camera) / iPhone 11 or newer (front camera), 60 fps an iPhone 6s or newer; if the camera can't do the chosen format, the iPhone sends the closest one it supports.
 - PC and iPhone on the **same Wi-Fi network** (5 GHz recommended; the PC may be on Ethernet), or a [USB cable](#use-a-usb-cable).
 - A **separate, free Apple ID** to install the iPhone app. We recommend not using your main one.
@@ -64,6 +68,16 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1     # copies to Program F
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1   # removes it again
 ```
 </details>
+
+## Use a normal webcam
+
+1. [Install Velvet on Windows](#install-on-windows). You don't need an iPhone, iTunes or an Apple ID.
+2. Pick your webcam from the **Device** list. Its light comes on now, not before.
+3. In your video app choose the camera **Velvet**, not the webcam itself. Most webcams can only be used by one app at a time.
+
+Backgrounds, blur, studio light, framing, retouch, filters and overlays all work. With an iPhone the phone finds you in the picture; with a webcam your PC does, so nothing goes online here either. If that makes the picture jerky, Velvet tells you; choose 720p or turn the background effect off.
+
+Only for the iPhone: the picture quality controls (lens, focus, brightness) and the microphone. For a webcam's own microphone, pick it directly in your video app. Webcams that only offer formats Windows can't open without an extra, such as HEVC, and infrared cameras for signing in aren't used.
 
 ## Install on iPhone
 
@@ -245,11 +259,11 @@ Set up the picture the way you like it, click the save button under **Looks** an
 
 ### Backgrounds and studio light
 
-Under **Background**, blur the room behind you, or pick a scene or your own picture instead (click **+**, or drop a picture on the left panel). The iPhone finds the people in the picture, so it works in every video app and nothing goes online. If Velvet can't tell for a moment where you are, it hides more rather than showing your room.
+Under **Background**, blur the room behind you, or pick a scene or your own picture instead (click **+**, or drop a picture on the left panel). The iPhone, or your PC if you use a webcam, finds the people in the picture, so it works in every video app and nothing goes online. If Velvet can't tell for a moment where you are, it hides more rather than showing your room.
 
 **Studio light** brightens you from the side you choose, with a strength and warmth to taste, and leaves the room as it is.
 
-Both are hardest work for the phone at 4K and 60 fps; if the frame rate drops, choose a smaller format. They need the same version of Velvet on the iPhone.
+Both are hard work at 4K and 60 fps; if the frame rate drops, choose a smaller format. With an iPhone, they need the same version of Velvet on the iPhone.
 
 ### Overlays
 
@@ -269,7 +283,7 @@ The colours are changed on the PC's graphics card, after framing and retouch. On
 
 ### Framing and retouch
 
-The iPhone app detects faces (Apple's Vision framework, a few times per second) and sends their positions to the PC, where the effects are applied on the GPU to the final picture — so they work in every video app.
+The iPhone app detects faces (Apple's Vision framework, a few times per second) and sends their positions to the PC; for a webcam, Windows' own face detector does it. On the PC the effects are applied on the GPU to the final picture — so they work in every video app.
 
 - **Follow my face** (auto-framing): the picture zooms in and smoothly pans to keep your face (or all faces) well framed, and zooms back out a couple of seconds after nobody is visible.
 - **Frame me**: zooms in on your face once and keeps that framing — it doesn't follow you, which is calmer if you move around a bit. Click it again to re-frame, or **Reset** to zoom back out.
@@ -285,6 +299,8 @@ Effects need a DirectX 11 graphics card (any PC that runs Windows 11 has one); t
 | The setup says this PC isn't supported | You downloaded the wrong architecture (x64 vs arm64), or the PC runs Windows 10. |
 | Red banner "The virtual camera isn't available" | Reinstall with the setup program (it registers the camera). Windows 11 is required. |
 | The phone doesn't appear in the list | Same network? App open on the iPhone? *Settings → Privacy & Security → Local Network → Velvet* enabled? Guest/public Wi-Fi often isolates devices. Use *Connect by IP address*. |
+| My webcam doesn't start | Close other apps that use it, and pick **Velvet** in them instead. Allow desktop apps to use the camera in *Settings → Privacy & security → Camera*. Then unplug it and plug it back in. |
+| "This PC is too slow for this effect" | Choose 720p, or turn the background or blur off. |
 | Video apps show a gray picture | The desktop app isn't receiving video — check its status panel. |
 | Choppy video / freezes | Choose a lower resolution (title bar button), move closer to the router, use 5/6 GHz Wi-Fi, connect the PC by Ethernet. |
 | Decoder shows `CPU (software)` and < 30 fps | GPU decoding isn't available: update the graphics driver. |
@@ -306,6 +322,8 @@ cd windows
 .\build.cmd x64 1.0.0                              # or: .\build.cmd arm64 1.0.0  →  build\<arch>\app
 .\installer\package.ps1 -Arch x64 -Version 1.0.0   # →  build\dist\Velvet-Setup-1.0.0-x64.exe and .zip
 ```
+
+The build downloads [ONNX Runtime](https://github.com/microsoft/onnxruntime) once, with a fixed version and checksum ([get-onnxruntime.ps1](windows/scripts/get-onnxruntime.ps1)).
 
 To install a local build directly: `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1` (elevated).
 
@@ -355,12 +373,12 @@ git tag v1.2.3 && git push origin v1.2.3
 |------|------|
 | [ios/](ios/) | iPhone app (SwiftUI, AVFoundation, VideoToolbox, Network.framework) |
 | [windows/desktop/](windows/desktop/) | Desktop app (C# WPF, .NET 10, Fluent design with [WPF UI](https://github.com/lepoco/wpfui)): preview, device and effect controls, status, Settings window, tray |
-| [windows/engine/](windows/engine/) | `VelvetEngine.dll` (C++): discovery, connection, GPU H.264 decoding, GPU effects (auto-framing, retouch, backgrounds, light, overlays), virtual camera registration, preview — C API in [VelvetEngine.h](windows/engine/VelvetEngine.h) |
+| [windows/engine/](windows/engine/) | `VelvetEngine.dll` (C++): discovery, connection, GPU H.264 decoding, webcams (Media Foundation), finding people and faces for them, GPU effects (auto-framing, retouch, backgrounds, light, overlays), virtual camera registration, preview — C API in [VelvetEngine.h](windows/engine/VelvetEngine.h) |
 | [windows/source/](windows/source/) | Virtual camera media source DLL, loaded by the Windows Camera Frame Server |
 | [windows/common/SharedFrame.h](windows/common/SharedFrame.h) | Shared-memory contract between the engine and the source DLL |
 | [windows/cli/](windows/cli/) | `VelvetCli.exe`, a console front end for the engine |
 | [windows/installer/](windows/installer/) | Inno Setup script and packaging script |
-| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone), `ColorTest` (checks filters and `.cube` files), `BackgroundTest` (checks backgrounds and studio light), `OverlayTest` (checks overlays), `FrameTest` (checks animated frames), `AudioBufferTest` (checks the microphone's sound buffer) and `UsbTest` (checks the cable connection) |
+| [windows/tools/](windows/tools/) | `FakePhone` (test stream server), `CaptureTest` (reads from the virtual camera), `PictureTest` (checks the commands sent to the iPhone), `ColorTest` (checks filters and `.cube` files), `BackgroundTest` (checks backgrounds and studio light), `OverlayTest` (checks overlays), `FrameTest` (checks animated frames), `AudioBufferTest` (checks the microphone's sound buffer), `WebcamTest` (checks webcams, with a pretend one), `PersonTest` and `BlurTest` (check finding people and the blur for webcams) and `UsbTest` (checks the cable connection) |
 
 **Protocol.** The iPhone listens on TCP port 5005 and advertises `_velvetcam._tcp` via Bonjour. Each message is `uint32 big-endian length | uint8 type | payload`:
 type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face detections (`uint8 count`, then `count × (x, y, w, h)` as little-endian float32, normalized to the video frame, origin top-left; sent ~6×/s), type `3` = outline of the people in the next type `1` message (`uint8 flags`, 1 = this frame's background is blurred; `uint16 BE width`, `uint16 BE height`, then runs of `uint8 length - 1`, `uint8 value`; 0×0 = not available), type `4` = sound of the microphone (48 kHz mono, signed 16-bit little-endian; empty = not allowed on the iPhone), sent only while asked for. Receivers ignore unknown types. The PC sends `K` to request a keyframe and `F` + `uint16 BE width` + `uint16 BE height` + `uint8 fps` to select the capture format, and `Q` + 6 bytes (each `0x80 + value`: quality, brightness, lock brightness, warmth, lock focus, lens) for the picture settings, and `B` + `0x80 + strength` (0-100, 0 = off) for the background blur, `M` + `0x80 + 0/1` to switch the outlines (type `3`) off or on, `D` + `0x80 + focus` (0 = automatic, 1-101 = near to far) for the focus, and `T` + `0x80 + x` + `0x80 + y` (0-100 %) to focus once on a point, and `A` + `0x80 + 0/1` to switch the microphone (type `4`) off or on. Over a cable the same connection goes through the usbmux service of iTunes on `127.0.0.1:27015` ([UsbMux.cpp](windows/engine/UsbMux.cpp)). When the network can't keep up, the phone drops frames until the next keyframe.
@@ -368,6 +386,8 @@ type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face
 **Virtual camera format.** The app that registered the camera writes the chosen format to `%ProgramData%\Velvet\camera-format.txt`; the camera source (running in the Windows Camera Frame Server as LOCAL SERVICE) offers exactly that format. Because the Frame Server keeps a camera source alive while the camera is registered, the engine re-registers the camera after a format change as soon as no app is using it. Installers stop the Frame Server service so an updated camera DLL is loaded (Windows restarts it on demand).
 
 **Effects pipeline.** Decoded frames stay on the GPU: two pixel-shader passes produce the final NV12 picture at the chosen output size — crop/zoom from the face tracker (follow or on-demand hold), letterboxing, mirror/rotate, bilateral skin smoothing on luma and redness reduction on chroma, masked by a YCbCr skin-tone classifier and the (motion-extrapolated) face ellipses ([VideoEffects.cpp](windows/engine/VideoEffects.cpp), [FaceTracker.cpp](windows/engine/FaceTracker.cpp)).
+
+**Webcams.** A Media Foundation source reader delivers the picture as NV12 ([WebcamReader.cpp](windows/engine/WebcamReader.cpp)); webcams are listed without opening them ([WebcamList.cpp](windows/engine/WebcamList.cpp)). People are found by MediaPipe's selfie segmentation model in ONNX Runtime on the processor ([PersonFinder.cpp](windows/engine/PersonFinder.cpp)), faces by Windows' FaceDetector ([FaceFinder.cpp](windows/engine/FaceFinder.cpp)). An outline is only ever used with the picture it was made from; without one, the whole picture is hidden or blurred.
 
 **Microphone.** Windows has no supported way for an ordinary app to create a microphone, so the engine plays the sound into VB-CABLE, and never into any other output ([MicOutput.cpp](windows/engine/MicOutput.cpp)). When more than 150 ms piles up it skips ahead ([AudioBuffer.h](windows/engine/AudioBuffer.h)).
 
@@ -377,4 +397,4 @@ type `1` = H.264 access unit (Annex B; keyframes carry SPS/PPS), type `2` = face
 
 [Apache License 2.0](LICENSE). Based on [liamniou/iphone-webcam](https://github.com/liamniou/iphone-webcam) 1.3.0; the git history shows what was changed since.
 
-The desktop app uses [WPF UI](https://github.com/lepoco/wpfui) (MIT License) for its Windows 11 (Fluent) controls, Mica backdrop and theming.
+The desktop app uses [WPF UI](https://github.com/lepoco/wpfui) (MIT License) for its Windows 11 (Fluent) controls, Mica backdrop and theming. For webcams it includes [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT License, by Microsoft) and the [MediaPipe](https://github.com/google-ai-edge/mediapipe) selfie segmentation model (Apache License 2.0, by Google; [where it comes from](windows/models/SOURCE.md)). Their licences are in the `licences` folder of the installed app.
